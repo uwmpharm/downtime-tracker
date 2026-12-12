@@ -13,9 +13,23 @@ export function csvCell(value) {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
-const row = (cells) => cells.map(csvCell).join(',');
-// Digits only, no dashes, so it pastes cleanly into other systems.
-const ndc11Text = (n) => (n ? n.replace(/\D/g, '') : '');
+/**
+ * An ID made only of digits (11-digit NDC, GTIN, UPC, lot, serial). Excel
+ * drops leading zeros from these and shows long ones as 3.00021E+11, so they
+ * are written as ="00002143380", which Excel and Google Sheets show as text.
+ * Safe as a formula because the value is digits only.
+ */
+const id = (value) => ({ id: String(value ?? '') });
+function cell(value) {
+  if (value && typeof value === 'object' && 'id' in value) {
+    return /^\d+$/.test(value.id) ? `="${value.id}"` : csvCell(value.id);
+  }
+  return csvCell(value);
+}
+
+const row = (cells) => cells.map(cell).join(',');
+// Digits only, no dashes; kept as text so leading zeros stay.
+const ndc11Text = (n) => id(n ? n.replace(/\D/g, '') : '');
 const unitsPer = (u) => (u ? `${u.count} ${u.unit}${u.measure ? ` (${u.measure})` : ''}` : '');
 
 /**
@@ -55,7 +69,7 @@ export function packSizeText(t) {
 export function buildCsv(scans) {
   const lines = [row(['NDC', 'NDC 11-digit', 'Drug Name', 'Quantity', 'Unit', 'Units per Package'])];
   for (const t of totalsByNdc(scans)) {
-    lines.push(row([t.ndc11 ? t.ndc : t.barcode, ndc11Text(t.ndc11), t.drugName, t.qty, t.units?.unit || '', t.mixedUnits ? 'varies' : unitsPer(t.units)]));
+    lines.push(row([t.ndc11 ? t.ndc : id(t.barcode), ndc11Text(t.ndc11), t.drugName, t.qty, t.units?.unit || '', t.mixedUnits ? 'varies' : unitsPer(t.units)]));
   }
   lines.push('', '', 'Detailed Scan History');
   lines.push(row([
@@ -65,8 +79,8 @@ export function buildCsv(scans) {
   for (const s of [...scans].reverse()) {
     const info = s.info || {};
     lines.push(row([
-      s.timestamp, s.pharmacy, s.barcode.replace(/\u001d/g, ' '), s.ndc, s.drugName, s.qty, s.units?.unit || '', s.pulledFrom, ndc11Text(s.ndc11),
-      s.gtin, s.lot, s.expiry, s.serial, info.generic, info.strength, info.form, info.labeler,
+      s.timestamp, s.pharmacy, id(s.barcode.replace(/\u001d/g, ' ')), s.ndc, s.drugName, s.qty, s.units?.unit || '', s.pulledFrom, ndc11Text(s.ndc11),
+      id(s.gtin), id(s.lot), s.expiry, id(s.serial), info.generic, info.strength, info.form, info.labeler,
       unitsPer(s.units), s.nameEdited ? 'typed' : s.lookup,
     ]));
   }

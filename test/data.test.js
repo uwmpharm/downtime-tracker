@@ -57,9 +57,10 @@ test('quantity without a known pack size reads as units', () => {
 test('CSV has totals in units and detail rows', () => {
   const csv = buildCsv([scan({ drugName: '=bad', qty: 2 })]);
   assert.match(csv, /"NDC","NDC 11-digit","Drug Name","Quantity","Unit","Units per Package"/);
-  assert.match(csv, /"0002-1433-80","00002143380","'=bad","2","syringe","4 syringe \(0.5 mL\)"/);
+  assert.match(csv, /"0002-1433-80",="00002143380","'=bad","2","syringe","4 syringe \(0.5 mL\)"/);
   assert.match(csv, /Detailed Scan History/);
   assert.doesNotMatch(csv, /\d{5}-\d{4}-\d{2}"/, 'no dashed 11-digit NDC anywhere');
+  assert.match(csv, /,="300021433802",/, 'digit-only barcode kept as text');
   assert.match(csv, /"Drug Name","Quantity","Unit","Pulled From"/);
 });
 
@@ -91,4 +92,11 @@ test('search matches names, NDCs with or without hyphens, and barcodes', async (
   assert.ok(matchesSearch(s, '300021433802'));
   assert.ok(!matchesSearch(s, 'heparin'));
   assert.ok(!matchesSearch(s, '99'), 'short digit strings don’t match everything');
+});
+
+test('ID cells keep leading zeros but never pass other text through as a formula', () => {
+  const csv = buildCsv([scan({ lot: '=HYPERLINK("x")', serial: '0042', gtin: '' })]);
+  assert.match(csv, /"'=HYPERLINK\(""x""\)"/);
+  assert.match(csv, /="0042"/);
+  assert.doesNotMatch(csv, /=""/);
 });
