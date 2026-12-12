@@ -58,12 +58,12 @@ export async function idbGetMany(keys, store) {
   return Promise.all(keys.map((k) => request(s.get(k))));
 }
 
-/** Replace a whole store's contents, in chunks so the page stays responsive. */
-export async function idbReplaceAll(store, entries, chunkSize = 5000) {
+/**
+ * Write many rows, in chunks so the page stays responsive. Existing keys are
+ * overwritten and others kept, so lookups keep working while it runs.
+ */
+export async function idbPutAll(store, entries, chunkSize = 5000) {
   const db = await openDb();
-  const clear = db.transaction(store, 'readwrite');
-  clear.objectStore(store).clear();
-  await done(clear);
   for (let i = 0; i < entries.length; i += chunkSize) {
     const t = db.transaction(store, 'readwrite');
     const s = t.objectStore(store);
