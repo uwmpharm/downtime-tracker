@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mockNetwork, scan, choose, UPC_TRULICITY, UPC_LISINOPRIL, TRULICITY } from './helpers.js';
+import { mockNetwork, scan, choose, UPC_TRULICITY, UPC_LISINOPRIL, TRULICITY, LISINOPRIL } from './helpers.js';
 import { readFile } from 'node:fs/promises';
 
 // Most tests block the service worker so network mocks are deterministic;
@@ -35,7 +35,8 @@ test('connected mode looks up drugs missing from the offline list', async ({ pag
   const item = history(page).getByRole('listitem').first();
   await expect(item).toContainText('From FDA NDC Directory');
   await expect(item.getByRole('textbox', { name: 'Drug name' })).toHaveValue('Lisinopril');
-  await expect(summary(page)).toContainText('300 tablets');
+  await page.getByRole('tab', { name: /By medication/ }).click();
+  await expect(page.getByRole('row', { name: /Lisinopril/ })).toContainText('300 tablets');
   expect(net.calls.ndc).toBeGreaterThan(0);
 });
 
@@ -80,6 +81,37 @@ test('campus choice is remembered and tagged on the page and each scan', async (
   await expect(history(page).getByRole('listitem').first()).toContainText('UW Medical Center – Montlake');
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText('UW Medical Center – Montlake');
+});
+
+test('by medication: one row per drug, search, and jump to a drug\u2019s scans', async ({ page, context }) => {
+  await mockNetwork(context, { snapshotProducts: [TRULICITY, LISINOPRIL] });
+  await page.goto('/');
+  await expect(page.getByText(/Offline list: 2 packages/)).toBeVisible();
+  await scan(page, UPC_TRULICITY, { qty: 2 });
+  await scan(page, UPC_LISINOPRIL);
+  await scan(page, UPC_TRULICITY);
+  await expect(drugNames(page)).toHaveCount(3);
+
+  await page.getByRole('tab', { name: /By medication/ }).click();
+  const table = page.getByRole('table');
+  await expect(table.getByRole('row')).toHaveCount(3); // header + 2 drugs
+  await expect(table.getByRole('row', { name: /Trulicity/ })).toContainText('12 syringes');
+
+  const search = page.getByRole('searchbox', { name: 'Search scans' });
+  await search.fill('0002-1433');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(page.getByRole('tab', { name: /By medication/ })).toContainText('1 of 2');
+  await search.fill('');
+
+  await table.getByRole('button', { name: 'Lisinopril' }).click();
+  await expect(page.getByRole('tab', { name: /^Scans/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(drugNames(page)).toHaveCount(1);
+  await expect(drugNames(page)).toHaveValue('Lisinopril');
+
+  // A new scan clears the search so it's never hidden.
+  await scan(page, UPC_TRULICITY);
+  await expect(search).toHaveValue('');
+  await expect(drugNames(page)).toHaveCount(4);
 });
 
 test('delete asks first, starts on Cancel and closes with Esc', async ({ page, context }) => {

@@ -11,7 +11,8 @@ Originally built as a Claude artifact ([source](https://claude.ai/public/artifac
 - NDC parsing from UPC-A, EAN-13, GS1 DataMatrix / GS1-128 (with lot, expiration and serial), hyphenated NDCs, and plain 10- or 11-digit NDCs, with check-digit validation
 - Drug names, strength, dosage form, labeler and pack size from the FDA NDC Directory, offline or online (see below)
 - Units per package and total units (for example "3 packages = 12 syringes (0.5 mL each)")
-- Summary by NDC, so serialized DataMatrix scans of the same drug add up together
+- Two views of the scans: **Scans** (newest first, editable) and **By medication** (one row per NDC with packages, total units and last scanned, sortable by any column). Serialized DataMatrix scans of the same drug add up together
+- Search by drug name or NDC (with or without hyphens) across both views; clicking a drug in By medication shows its scans
 - Editable scan history, undo last scan, and per-scan delete
 - CSV export with totals and the detailed scan history. Cells are protected so a value can't run as a spreadsheet formula
 - A reminder when scans haven't been exported, and a warning before closing the tab
@@ -87,7 +88,7 @@ After editing the theme, rebuild it with `npx astryx theme build src/themes/down
 
 Not yet done: the UW Medicine logo. The brand guide asks apps to show the official logo, unaltered, and it must not be redrawn. Add the official file from the UW brand site; a remote-treatment header pairs it with the unit name (for example PHARMACY SERVICES in Encode Sans Narrow Bold caps).
 
-The page is laid out on Astryx's `detail-page` template: a header with the title, a one-line connection status and the actions; the scan form and history in the main column; and a side panel with the medication summary, totals, and collapsed sections for downtime instructions, lookup settings and backup. On narrow screens the panel moves below the history.
+The page is laid out on Astryx's `detail-page` template: a header with the title, a one-line connection status and the actions; the scan form, search and the Scans / By medication tabs in the main column; and a side panel with totals and collapsed sections for downtime instructions, lookup settings and backup. On narrow screens the panel moves below the main column.
 
 Astryx's rules for this repo are in `AGENTS.md` (components handle layout; no raw `div`s, inline styles or custom CSS). Check the source with `npx astryx doctor --built src`, and look up a component's props with `npx astryx component <Name>`.
 
@@ -96,7 +97,7 @@ Astryx's rules for this repo are in `AGENTS.md` (components handle layout; no ra
 ```
 src/
   App.jsx                 page layout and actions
-  components/             ScanForm, ScanItem, SidePanel, UpdateBanner
+  components/             ScanForm, ScanItem, MedicationTable, SidePanel, CampusBadge, UpdateBanner
   hooks/                  useScans (saved scans, export tracking), useConnectivity,
                           useDrugLookup (lookup queue), useOfflineDb (drug list sync)
   lib/                    ndc (barcode parsing), units (pack sizes), fda (online lookup),

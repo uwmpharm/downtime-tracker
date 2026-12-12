@@ -25,8 +25,10 @@ export function totalsByNdc(scans) {
     // Unresolved 10-digit NDCs (layout unknown) still group by their digits,
     // so a UPC and a DataMatrix of the same drug add up together.
     const key = scan.ndc11 || (scan.ndc && scan.ndc !== 'N/A' ? `ndc:${scan.ndc}` : '') || scan.gtin || scan.barcode;
-    const t = totals.get(key) || { key, qty: 0, ndc: scan.ndc, ndc11: scan.ndc11, barcode: scan.barcode, drugName: '', units: scan.units, mixedUnits: false };
+    const t = totals.get(key) || { key, qty: 0, scans: 0, lastScanned: '', ndc: scan.ndc, ndc11: scan.ndc11, barcode: scan.barcode, drugName: '', units: scan.units, mixedUnits: false };
     t.qty += scan.qty;
+    t.scans += 1;
+    if (scan.timestamp > t.lastScanned) t.lastScanned = scan.timestamp;
     if (!t.drugName && scan.drugName) t.drugName = scan.drugName;
     if (!t.units && scan.units) t.units = scan.units;
     else if (scan.units && t.units && (scan.units.count !== t.units.count || scan.units.unit !== t.units.unit)) t.mixedUnits = true;
@@ -67,4 +69,23 @@ export function downloadFile(filename, text, type) {
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Lowercase text and digits-only NDC forms for searching. */
+const searchable = (...parts) => {
+  const text = parts.filter(Boolean).join(' ').toLowerCase();
+  return { text, digits: text.replace(/\D/g, '') };
+};
+
+/**
+ * Does a scan or a total match the search? Matches drug name, NDC or barcode,
+ * and NDCs with or without hyphens ("0002-1433" and "00021433" both match).
+ */
+export function matchesSearch(item, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const { text, digits } = searchable(item.drugName, item.ndc, item.ndc11, item.barcode, item.info?.generic);
+  if (text.includes(q)) return true;
+  const qDigits = q.replace(/\D/g, '');
+  return qDigits.length >= 3 && /^[\d\s-]+$/.test(q) && digits.includes(qDigits);
 }

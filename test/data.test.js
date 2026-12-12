@@ -59,3 +59,21 @@ test('backup round-trips and merges without duplicates', () => {
   assert.throws(() => mergeBackup('{"x":1}', []), /isn.t a Downtime Tracker backup/);
   assert.throws(() => mergeBackup('not json', []), /backup/);
 });
+
+test('totals track scan count and last scanned time', async () => {
+  const t = totalsByNdc([scan({ id: 'a', timestamp: '2026-12-11T10:00:00.000Z' }), scan({ id: 'b', timestamp: '2026-12-11T12:00:00.000Z' })]);
+  assert.equal(t[0].scans, 2);
+  assert.equal(t[0].lastScanned, '2026-12-11T12:00:00.000Z');
+});
+
+test('search matches names, NDCs with or without hyphens, and barcodes', async () => {
+  const { matchesSearch } = await import('../src/lib/exportCsv.js');
+  const s = scan();
+  assert.ok(matchesSearch(s, ''));
+  assert.ok(matchesSearch(s, 'truli'));
+  assert.ok(matchesSearch(s, '0002-1433'));
+  assert.ok(matchesSearch(s, '00021433'));
+  assert.ok(matchesSearch(s, '300021433802'));
+  assert.ok(!matchesSearch(s, 'heparin'));
+  assert.ok(!matchesSearch(s, '99'), 'short digit strings don’t match everything');
+});

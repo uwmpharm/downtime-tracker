@@ -3,18 +3,15 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
-import { List, ListItem } from '@astryxdesign/core/List';
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { Switch } from '@astryxdesign/core/Switch';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Button } from '@astryxdesign/core/Button';
 import { FileInput } from '@astryxdesign/core/FileInput';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Divider } from '@astryxdesign/core/Divider';
 import { TriangleAlert } from 'lucide-react';
-import { totalUnitsText } from '../lib/exportCsv.js';
 
 export function formatDate(iso) {
   if (!iso) return '';
@@ -25,33 +22,9 @@ export function formatDate(iso) {
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-const ndcLabel = (t) => (t.ndc && t.ndc !== 'N/A' ? `NDC ${t.ndc}` : t.barcode.replace(/\u001d/g, ' '));
-
-function Summary({ totals, level }) {
+function Totals({ scans, totals, level }) {
   return (
-    <VStack gap={2}>
-      <Heading level={4} accessibilityLevel={level}>Summary by medication</Heading>
-      {totals.length === 0 ? (
-        <EmptyState isCompact headingLevel={level + 1} title="No scans yet" description="Totals by NDC appear here as you scan." />
-      ) : (
-        <List density="compact" hasDividers edge="flush">
-          {totals.map((t) => (
-            <ListItem
-              key={t.key}
-              label={t.drugName || ndcLabel(t)}
-              description={[t.drugName && ndcLabel(t), totalUnitsText(t), t.mixedUnits && 'Mixed pack sizes'].filter(Boolean).join(' · ') || undefined}
-              endContent={<Text type="body" weight="semibold" hasTabularNumbers>×{t.qty}</Text>}
-            />
-          ))}
-        </List>
-      )}
-    </VStack>
-  );
-}
-
-function Totals({ scans, totals }) {
-  return (
-    <MetadataList>
+    <MetadataList title={<Heading level={4} accessibilityLevel={level}>Totals</Heading>}>
       <MetadataListItem label="Total scans">{scans.length}</MetadataListItem>
       <MetadataListItem label="Unique items">{totals.length}</MetadataListItem>
       <MetadataListItem label="Total packages">{totals.reduce((sum, t) => sum + t.qty, 0)}</MetadataListItem>
@@ -135,12 +108,11 @@ function Backup({ level, hasScans, onSave, onRestore }) {
   );
 }
 
-/** Everything beside the scan list: totals, instructions and settings. */
+/** Everything beside the scans: totals, instructions and settings. */
 export default function SidePanel({ level = 2, scans, totals, settings, setSettings, connected, offlineDb, savedCount, onSaveBackup, onRestoreBackup }) {
   return (
     <VStack gap={4}>
-      <Summary totals={totals} level={level} />
-      <Totals scans={scans} totals={totals} />
+      <Totals scans={scans} totals={totals} level={level} />
       <Divider />
       <Instructions level={level} />
       <LookupSettings level={level} settings={settings} setSettings={setSettings} connected={connected} offlineDb={offlineDb} savedCount={savedCount} />

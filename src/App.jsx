@@ -13,6 +13,9 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { List } from '@astryxdesign/core/List';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { TabList, Tab } from '@astryxdesign/core/TabList';
+import { Badge } from '@astryxdesign/core/Badge';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { useImperativeAlertDialog } from '@astryxdesign/core/AlertDialog';
@@ -20,7 +23,7 @@ import { useAnnounce, useMediaQuery } from '@astryxdesign/core/hooks';
 import { CircleCheck, TriangleAlert, Undo2, Download, Info } from 'lucide-react';
 import { parseBarcode, displayNdc } from './lib/ndc.js';
 import { loadJson, saveJson } from './lib/storage.js';
-import { buildCsv, totalsByNdc, downloadFile } from './lib/exportCsv.js';
+import { buildCsv, totalsByNdc, downloadFile, matchesSearch } from './lib/exportCsv.js';
 import { buildBackup } from './lib/backup.js';
 import { useScans } from './hooks/useScans.js';
 import { useConnectivity } from './hooks/useConnectivity.js';
@@ -29,6 +32,7 @@ import { useOfflineDb } from './hooks/useOfflineDb.js';
 import ScanForm from './components/ScanForm.jsx';
 import ScanItem from './components/ScanItem.jsx';
 import SidePanel, { formatDate } from './components/SidePanel.jsx';
+import MedicationTable from './components/MedicationTable.jsx';
 import UpdateBanner from './components/UpdateBanner.jsx';
 import CampusBadge from './components/CampusBadge.jsx';
 import { campusColor, campusName } from './lib/campuses.js';
@@ -64,6 +68,8 @@ export default function App() {
   const [pulledFrom, setPulledFrom] = usePersistentState('dt.pulledFrom', 'SMS');
   const [feedback, setFeedback] = useState(null);
   const [showNextSteps, setShowNextSteps] = useState(false);
+  const [view, setView] = useState('scans'); // 'scans' | 'medications'
+  const [search, setSearch] = useState('');
   const confirm = useImperativeAlertDialog();
   const announce = useAnnounce();
   const isNarrow = useMediaQuery('(max-width: 1024px)');
@@ -74,6 +80,15 @@ export default function App() {
   const lookup = useDrugLookup({ scans, updateScan, connected: connectivity.connected, apiKey: settings.apiKey, setReachable: connectivity.setReachable });
   const offlineDb = useOfflineDb({ connected: connectivity.connected });
   const totals = useMemo(() => totalsByNdc(scans), [scans]);
+  const shownScans = useMemo(() => scans.filter((s) => matchesSearch(s, search)), [scans, search]);
+  const shownTotals = useMemo(() => totals.filter((t) => matchesSearch(t, search)), [totals, search]);
+  const isFiltered = search.trim() !== '';
+
+  // From the medication table: show that drug's scans.
+  const showScansFor = (t) => {
+    setSearch(t.ndc && t.ndc !== 'N/A' ? t.ndc : t.drugName || t.barcode);
+    setView('scans');
+  };
 
   // Warn before closing the tab with scans that haven't been exported.
   useEffect(() => {
@@ -116,6 +131,7 @@ export default function App() {
     if (entry) scan = { ...scan, ...applyEntry(scan, entry, resolved.ndc11, 'local') };
 
     addScan(scan);
+    setSearch(''); // a search would hide the new scan
     if (scan.lookup === 'looking') lookup.enqueue([scan]);
     tell({ kind: 'ok', scanId: scan.id, text: recordedText(scan), warnings: scan.warnings });
   };
@@ -250,13 +266,40 @@ export default function App() {
         </Card>
 
         <Section>
-          <VStack gap={2}>
-            <Heading level={2}>Scan history</Heading>
-            {scans.length === 0 ? (
-              <EmptyState title="No scans recorded yet" description="Scan a barcode above to start." headingLevel={3} />
+          <VStack gap={3}>
+            <HStack gap={3} vAlign="end" wrap="wrap">
+              <StackItem size="fill">
+                <Heading level={2}>Scanned items</Heading>
+              </StackItem>
+              <TextInput
+                type="search"
+                label="Search scans"
+                isLabelHidden
+                placeholder="Search by drug name or NDC"
+                startIcon="search"
+                hasClear
+                value={search}
+                onChange={setSearch}
+                width={300}
+              />
+            </HStack>
+            <TabList value={view} onChange={setView} hasDivider role="tablist">
+              <Tab value="scans" label="Scans" endContent={<Badge label={isFiltered ? `${shownScans.length} of ${scans.length}` : String(scans.length)} />} />
+              <Tab value="medications" label="By medication" endContent={<Badge label={isFiltered ? `${shownTotals.length} of ${totals.length}` : String(totals.length)} />} />
+            </TabList>
+
+            {view === 'medications' ? (
+              <MedicationTable totals={shownTotals} onShowScans={showScansFor} isFiltered={isFiltered} />
+            ) : shownScans.length === 0 ? (
+              <EmptyState
+                title={isFiltered ? 'No scans match the search' : 'No scans recorded yet'}
+                description={isFiltered ? 'Try a drug name or NDC.' : 'Scan a barcode above to start.'}
+                headingLevel={3}
+                actions={isFiltered ? <Button label="Clear search" size="sm" onClick={() => setSearch('')} /> : undefined}
+              />
             ) : (
               <List hasDividers density="compact" edge="flush">
-                {scans.map((scan) => (
+                {shownScans.map((scan) => (
                   <ScanItem
                     key={scan.id}
                     scan={scan}
