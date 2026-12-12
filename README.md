@@ -9,16 +9,16 @@ Originally built as a Claude artifact ([source](https://claude.ai/public/artifac
 - Pharmacy location selector (Harborview, Montlake, Northwest)
 - Barcode scan entry with quantity and "pulled from" (SMS/WMS); Enter or Tab records the scan
 - NDC parsing from UPC-A, EAN-13, GS1 DataMatrix / GS1-128 (with lot, expiration and serial), hyphenated NDCs, and plain 10- or 11-digit NDCs, with check-digit validation
-- Optional drug-name lookup: load the openFDA NDC JSON download or a CSV (`Barcode or NDC, Drug Name`). The database also settles which NDC layout (4-4-2, 5-3-2 or 5-4-1) a scanned 10-digit NDC uses
+- Drug names and details from the FDA NDC Directory in connected mode, which also settles which NDC layout (4-4-2, 5-3-2 or 5-4-1) a scanned 10-digit NDC uses
 - Editable scan history, undo last scan, and per-scan delete
 - Summary by NDC, so serialized DataMatrix scans of the same drug add up together
 - CSV export with totals and the detailed scan history
 
 ## Local and connected modes
 
-**Local mode** needs no internet. Once the app has been opened once, it's installed as an offline web app and opens with no network. Scans, settings, the loaded drug database and saved FDA results are stored on the device, so a reload or closed tab doesn't lose them. Drug names come from the loaded database (FDA NDC JSON or CSV) and from earlier FDA lookups.
+**Local mode** needs no internet. Once the app has been opened once, it's installed as an offline web app and opens with no network. Scans, settings and saved FDA results are stored on the device, so a reload or closed tab doesn't lose them. Offline, drug names come from earlier FDA lookups on that device.
 
-**Connected mode** is on when "Look up drugs online (FDA)" is checked, the device has a network, and the lookup service actually answers. The app checks that last part itself (a network connection alone can be a hospital network that blocks outside sites, or a Wi-Fi sign-in page): every minute while it can't reach the service or scans are waiting, otherwise every 5 minutes, and right away when the network returns or the tab comes back to the front. A failed lookup also switches to local mode immediately. Any scan that isn't in the local database is looked up in the [FDA NDC Directory](https://open.fda.gov/apis/drug/ndc/) for its name, generic name, strength, dosage form, labeler and package description. Results are saved, so the same NDC resolves offline afterwards. Scans made while offline are looked up automatically when the connection returns.
+**Connected mode** is on when "Look up drugs online (FDA)" is checked, the device has a network, and the lookup service actually answers. The app checks that last part itself (a network connection alone can be a hospital network that blocks outside sites, or a Wi-Fi sign-in page): every minute while it can't reach the service or scans are waiting, otherwise every 5 minutes, and right away when the network returns or the tab comes back to the front. A failed lookup also switches to local mode immediately. Any scan that isn't already saved on the device is looked up in the [FDA NDC Directory](https://open.fda.gov/apis/drug/ndc/) for its name, generic name, strength, dosage form, labeler and package description. Results are saved, so the same NDC resolves offline afterwards. Scans made while offline are looked up automatically when the connection returns.
 
 Only NDC numbers are sent. Lookups go through a small Cloudflare Worker relay (`worker/`) that holds the openFDA API key as a secret, so the key is never in this repo or the page. The relay only forwards NDC searches, only answers requests from the sites in its `ALLOWED_ORIGINS` list, limits each client to 120 lookups a minute, and caches results for a day. If you host the app somewhere new, add that site's address to `ALLOWED_ORIGINS` or lookups will stay pending.
 

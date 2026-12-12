@@ -215,66 +215,18 @@ export function parseBarcode(raw) {
 }
 
 /**
- * Build a lookup database.
- * Map keys: 'raw:<barcode>', 'ndc11:<11 digits>', 'ndc9:<9 digits>'.
- * Values: { name, ndc10 } where ndc10 is the FDA-formatted NDC if known.
+ * Lookup database: a Map of saved FDA results.
+ * Keys: 'ndc11:<11 digits>' (package) and 'ndc9:<9 digits>' (product).
+ * Values: { name, ndc10, ...details } where ndc10 is the FDA-formatted NDC.
  */
-export function buildDatabaseFromFda(json) {
-  const db = new Map();
-  const products = Array.isArray(json) ? json : json.results || [];
-  let packages = 0;
-  for (const p of products) {
-    const name = p.brand_name || p.generic_name || p.nonproprietary_name || '';
-    if (!name) continue;
-    const ndc9 = p.product_ndc && normalizeProductNdc(p.product_ndc);
-    if (ndc9 && !db.has(`ndc9:${ndc9}`)) db.set(`ndc9:${ndc9}`, { name, ndc10: p.product_ndc });
-    for (const pkg of p.packaging || []) {
-      const n = pkg.package_ndc && normalizeHyphenatedNdc(pkg.package_ndc);
-      if (!n) continue;
-      db.set(`ndc11:${n.ndc11}`, { name, ndc10: n.ndc10 });
-      packages++;
-    }
-  }
-  return { db, count: packages };
-}
-
-/** CSV with a header row; column 1 = barcode or NDC, column 2 = drug name. */
-export function buildDatabaseFromCsv(text) {
-  const db = new Map();
-  let count = 0;
-  const lines = text.split(/\r?\n/);
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const cells = [];
-    const re = /\s*("(?:[^"]|"")*"|[^,]*)\s*(?:,|$)/g;
-    let m;
-    while ((m = re.exec(line)) && m[0] !== '') {
-      cells.push(m[1].replace(/^"|"$/g, '').replace(/""/g, '"').trim());
-      if (re.lastIndex >= line.length) break;
-    }
-    const [code, name] = cells;
-    if (!code || !name) continue;
-    db.set(`raw:${code}`, { name, ndc10: '' });
-    const parsed = parseBarcode(code);
-    for (const c of parsed.candidates) {
-      // A known layout (hyphenated, 11-digit) always wins over a guess.
-      const exact = parsed.candidates.length === 1;
-      if (exact || !db.has(`ndc11:${c.ndc11}`)) db.set(`ndc11:${c.ndc11}`, { name, ndc10: c.ndc10 });
-    }
-    count++;
-  }
-  return { db, count };
-}
 
 /**
  * Resolve a parsed barcode against the database.
  * Returns { drugName, ndc10, ndc11, matched } where matched is
- * 'package' | 'product' | 'barcode' | 'ambiguous' | 'none'.
+ * 'package' | 'product' | 'ambiguous' | 'none'.
  */
 export function resolveNdc(raw, parsed, db) {
   const out = { drugName: '', ndc10: '', ndc11: '', matched: 'none' };
-  const byRaw = db?.get(`raw:${String(raw).trim()}`);
 
   const hits = db ? parsed.candidates.filter((c) => db.has(`ndc11:${c.ndc11}`)) : [];
   if (hits.length === 1) {
@@ -286,8 +238,6 @@ export function resolveNdc(raw, parsed, db) {
     out.ndc11 = parsed.candidates[0].ndc11;
     out.ndc10 = parsed.candidates[0].ndc10;
   }
-
-  if (byRaw) return { ...out, drugName: byRaw.name, matched: 'barcode' };
 
   // Package not in the DB: fall back to a product-level (9-digit) match for the name.
   if (db) {

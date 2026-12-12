@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   gs1CheckDigit, parseBarcode, ndc10Candidates, normalizeHyphenatedNdc,
-  buildDatabaseFromFda, buildDatabaseFromCsv, resolveNdc, displayNdc,
+  resolveNdc, displayNdc,
 } from '../src/ndc.js';
 
 const GS = '\u001d';
@@ -87,16 +87,15 @@ test('plain 11 and 10 digit input', () => {
   assert.equal(parseBarcode('0002143380').candidates.length, 3);
 });
 
-const fda = {
-  results: [
-    { product_ndc: '0002-1433', brand_name: 'Trulicity', packaging: [{ package_ndc: '0002-1433-80' }, { package_ndc: '0002-1433-61' }] },
-    { product_ndc: '12345-678', generic_name: 'Testamine', packaging: [{ package_ndc: '12345-678-90' }] },
-  ],
-};
+// Saved FDA results, shaped the way the app stores them.
+const savedLookups = () => new Map([
+  ['ndc11:00002143380', { name: 'Trulicity', ndc10: '0002-1433-80' }],
+  ['ndc9:000021433', { name: 'Trulicity', ndc10: '0002-1433' }],
+  ['ndc11:12345067890', { name: 'Testamine', ndc10: '12345-678-90' }],
+]);
 
-test('FDA JSON uses package NDCs and resolves the right layout', () => {
-  const { db, count } = buildDatabaseFromFda(fda);
-  assert.equal(count, 3);
+test('saved lookups resolve the right layout', () => {
+  const db = savedLookups();
   const p = parseBarcode(UPC);
   const r = resolveNdc(UPC, p, db);
   assert.equal(r.drugName, 'Trulicity');
@@ -109,14 +108,14 @@ test('FDA JSON uses package NDCs and resolves the right layout', () => {
 test('5-3-2 NDC from a UPC resolves via the database', () => {
   const d10 = '1234567890';
   const upc = '3' + d10 + gs1CheckDigit('3' + d10);
-  const { db } = buildDatabaseFromFda(fda);
+  const db = savedLookups();
   const r = resolveNdc(upc, parseBarcode(upc), db);
   assert.equal(r.ndc10, '12345-678-90');
   assert.equal(r.ndc11, '12345067890');
 });
 
 test('unknown package falls back to product name', () => {
-  const { db } = buildDatabaseFromFda(fda);
+  const db = savedLookups();
   const d10 = '0002143399';
   const upc = '3' + d10 + gs1CheckDigit('3' + d10);
   const r = resolveNdc(upc, parseBarcode(upc), db);
@@ -129,12 +128,4 @@ test('no database: ambiguous 10-digit NDC is shown as-is', () => {
   const r = resolveNdc(UPC, p, null);
   assert.equal(r.matched, 'ambiguous');
   assert.equal(displayNdc(p, r), '0002143380 (layout unknown)');
-});
-
-test('CSV database with quoted names and mixed code formats', () => {
-  const csv = 'Barcode,Drug Name\r\n0002-1433-80,"Trulicity 0.75 mg/0.5 mL, pen"\r\n' + 'PIMS-ABC,House item\r\n';
-  const { db, count } = buildDatabaseFromCsv(csv);
-  assert.equal(count, 2);
-  assert.equal(resolveNdc(UPC, parseBarcode(UPC), db).drugName, 'Trulicity 0.75 mg/0.5 mL, pen');
-  assert.equal(resolveNdc('PIMS-ABC', parseBarcode('PIMS-ABC'), db).drugName, 'House item');
 });

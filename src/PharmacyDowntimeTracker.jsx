@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Download, Trash2, Package, AlertCircle, Undo, Wifi, WifiOff } from 'lucide-react';
-import { parseBarcode, resolveNdc, displayNdc, formatNdc11, buildDatabaseFromFda, buildDatabaseFromCsv } from './ndc.js';
+import { parseBarcode, resolveNdc, displayNdc, formatNdc11 } from './ndc.js';
 import { lookupFda, checkReachable } from './fda.js';
 import { loadMap, saveMap, loadJson, saveJson, requestPersistence } from './storage.js';
 
 // Lookup status of a scan:
-//   local       resolved from the loaded drug database or saved FDA results
+//   local       resolved from FDA results saved on this device
 //   looking     FDA lookup in progress
 //   pending     needs an FDA lookup; runs when connected mode is available
 //   fda         found in the FDA NDC Directory (package level)
@@ -34,16 +34,12 @@ export default function PharmacyDowntimeTracker() {
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [clearConfirm, setClearConfirm] = useState(false);
   const [showExportReminder, setShowExportReminder] = useState(false);
-  const [drugDatabase, setDrugDatabase] = useState(() => new Map());
-  const [dbInfo, setDbInfo] = useState(() => loadJson('dt.dbInfo', null));
   const [fdaCache, setFdaCache] = useState(() => new Map());
   const [settings, setSettings] = useState(() => ({ connected: true, apiKey: '', ...loadJson('dt.settings', {}) }));
   const [online, setOnline] = useState(() => navigator.onLine);
   // null = not checked yet, true/false = last result of a real reachability check
   const [reachable, setReachable] = useState(null);
-  const [uploadStatus, setUploadStatus] = useState('');
   const barcodeInputRef = useRef(null);
-  const fileInputRef = useRef(null);
 
   // Connected mode needs all three: lookups switched on, a network, and the
   // lookup service actually answering (a network alone isn't enough).
@@ -52,17 +48,16 @@ export default function PharmacyDowntimeTracker() {
   // Refs so the lookup queue always sees current values.
   const connectedRef = useRef(connected);
   const settingsRef = useRef(settings);
-  const lookupDbRef = useRef({ drugDatabase, fdaCache });
+  const fdaCacheRef = useRef(fdaCache);
   const scansRef = useRef(scans);
   connectedRef.current = connected;
   settingsRef.current = settings;
-  lookupDbRef.current = { drugDatabase, fdaCache };
+  fdaCacheRef.current = fdaCache;
   scansRef.current = scans;
 
   useEffect(() => {
     barcodeInputRef.current?.focus();
     requestPersistence();
-    loadMap('drugDatabase').then(setDrugDatabase);
     loadMap('fdaCache').then(setFdaCache);
 
     const update = () => setOnline(navigator.onLine);
@@ -105,15 +100,8 @@ export default function PharmacyDowntimeTracker() {
   useEffect(() => { saveJson('dt.pharmacy', pharmacy); }, [pharmacy]);
   useEffect(() => { saveJson('dt.settings', settings); }, [settings]);
 
-  /** Read-only view over the loaded database plus saved FDA results. */
-  const lookupView = () => {
-    const { drugDatabase: a, fdaCache: b } = lookupDbRef.current;
-    return {
-      size: a.size + b.size,
-      get: (k) => b.get(k) ?? a.get(k),
-      has: (k) => b.has(k) || a.has(k),
-    };
-  };
+  /** Saved FDA results, used to resolve scans without a network. */
+  const lookupView = () => fdaCacheRef.current;
 
   const updateScan = (id, patch) => {
     setScans((prev) => prev.map((s) => (s.id === id ? { ...s, ...(typeof patch === 'function' ? patch(s) : patch) } : s)));
@@ -174,7 +162,7 @@ export default function PharmacyDowntimeTracker() {
             const next = new Map(prev);
             if (hit.level === 'package' && hit.ndc11) next.set(`ndc11:${hit.ndc11}`, entry);
             if (hit.ndc11) next.set(`ndc9:${hit.ndc11.slice(0, 9)}`, { ...entry, packageDescription: '' });
-            lookupDbRef.current = { ...lookupDbRef.current, fdaCache: next };
+            fdaCacheRef.current = next;
             saveMap('fdaCache', next);
             return next;
           });
@@ -214,33 +202,6 @@ export default function PharmacyDowntimeTracker() {
     enqueueLookup([{ ...scan, lookup: 'pending' }]);
   };
 
-  const handleFileUpload = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-    event.target.value = '';
-
-    setUploadStatus('Loading...');
-
-    try {
-      const text = await file.text();
-      const isJson = file.name.toLowerCase().endsWith('.json');
-      // JSON: openFDA NDC download (results[].packaging[].package_ndc)
-      // CSV: header row, then Barcode or NDC, Drug Name
-      const { db, count } = isJson ? buildDatabaseFromFda(JSON.parse(text)) : buildDatabaseFromCsv(text);
-      setDrugDatabase(db);
-      const info = { name: file.name, count, kind: isJson ? 'packages' : 'entries', loadedAt: new Date().toISOString() };
-      setDbInfo(info);
-      saveJson('dt.dbInfo', info);
-      await saveMap('drugDatabase', db);
-      setUploadStatus(`✓ Loaded ${count} ${info.kind}; saved on this device`);
-      setTimeout(() => setUploadStatus(''), 5000);
-    } catch (error) {
-      console.error('File upload error:', error);
-      setUploadStatus('✗ Error loading file - check format');
-      setTimeout(() => setUploadStatus(''), 5000);
-    }
-  };
-
   const handleScan = () => {
     if (!barcodeInput.trim()) return;
 
@@ -253,7 +214,7 @@ export default function PharmacyDowntimeTracker() {
     const ndc = displayNdc(parsed, resolved);
     const warnings = [...parsed.warnings];
 
-    const resolvedLocally = resolved.matched === 'package' || resolved.matched === 'barcode';
+    const resolvedLocally = resolved.matched === 'package';
     const entry = resolved.matched === 'package' ? view.get(`ndc11:${resolved.ndc11}`) : null;
     let lookup = 'none';
     if (resolvedLocally) lookup = 'local';
@@ -517,25 +478,6 @@ export default function PharmacyDowntimeTracker() {
               <h1 className="text-3xl font-bold text-gray-800">Pharmacy Downtime Tracker</h1>
             </div>
             <div className="flex gap-2 flex-wrap items-center">
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv,.json"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
-                >
-                  <Package className="w-4 h-4" />
-                  Load Drug DB
-                </button>
-                {uploadStatus && (
-                  <p className="text-xs mt-1 text-gray-600">{uploadStatus}</p>
-                )}
-              </div>
               <button
                 onClick={undoLastScan}
                 disabled={scans.length === 0}
@@ -602,8 +544,7 @@ export default function PharmacyDowntimeTracker() {
                   />
                 </label>
                 <p className="text-xs text-gray-600">
-                  Drug database: {dbInfo ? `${dbInfo.name} (${dbInfo.count} ${dbInfo.kind}), saved on this device` : 'none loaded'}
-                  {' · '}Saved FDA lookups: {[...fdaCache.keys()].filter((k) => k.startsWith('ndc11:')).length}
+                  Drug lookups saved on this device for offline use: {[...fdaCache.keys()].filter((k) => k.startsWith('ndc11:')).length}
                 </p>
                 <p className="text-xs text-gray-600">Only NDC numbers are sent to the FDA. Scans stay on this device.</p>
               </div>
@@ -614,8 +555,8 @@ export default function PharmacyDowntimeTracker() {
             <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
             <div className="text-sm text-amber-800">
               <p className="font-semibold mb-1">During PIMS downtime:</p>
-              <p>1. Optional: load a drug database (FDA NDC JSON or CSV of Barcode, Drug Name) so names work offline. In connected mode, unknown NDCs are looked up automatically</p>
-              <p>2. Use PIMS-configured scanner to capture medication barcodes</p>
+              <p>1. Use PIMS-configured scanner to capture medication barcodes</p>
+              <p>2. In connected mode, drug names fill in from the FDA. Scans made offline are looked up when the connection returns</p>
               <p>3. Export captured data and email to Don Bomgaars</p>
             </div>
           </div>
