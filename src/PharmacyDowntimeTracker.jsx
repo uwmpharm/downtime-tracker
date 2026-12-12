@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Download, Trash2, Package, AlertCircle, Undo } from 'lucide-react';
+import { parseBarcode, resolveNdc, displayNdc, buildDatabaseFromFda, buildDatabaseFromCsv } from './ndc.js';
 
 export default function PharmacyDowntimeTracker() {
   const [scans, setScans] = useState([]);
@@ -12,7 +13,7 @@ export default function PharmacyDowntimeTracker() {
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [clearConfirm, setClearConfirm] = useState(false);
   const [showExportReminder, setShowExportReminder] = useState(false);
-  const [drugDatabase, setDrugDatabase] = useState({});
+  const [drugDatabase, setDrugDatabase] = useState(() => new Map());
   const [uploadStatus, setUploadStatus] = useState('');
   const barcodeInputRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -24,139 +25,29 @@ export default function PharmacyDowntimeTracker() {
   const handleFileUpload = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
+    event.target.value = '';
 
     setUploadStatus('Loading...');
 
     try {
-      const fileName = file.name.toLowerCase();
-      
-      // Check if it's a JSON file (FDA format)
-      if (fileName.endsWith('.json')) {
-        const text = await file.text();
-        const data = JSON.parse(text);
-        const database = {};
-        
-        // FDA NDC JSON format: array of drug objects
-        // Structure: {product_ndc, generic_name, brand_name, ...}
-        let count = 0;
-        const drugs = Array.isArray(data) ? data : data.results || [];
-        
-        drugs.forEach(drug => {
-          if (!drug.product_ndc) return;
-          
-          const ndc = drug.product_ndc;
-          const drugName = drug.brand_name || drug.generic_name || drug.nonproprietary_name || '';
-          
-          if (drugName) {
-            // Store by NDC with and without hyphens
-            database[ndc] = drugName;
-            database[ndc.replace(/-/g, '')] = drugName;
-            count++;
-          }
-        });
-        
-        setDrugDatabase(database);
-        setUploadStatus(`✓ Loaded ${count} drugs from FDA database`);
-        setTimeout(() => setUploadStatus(''), 5000);
+      const text = await file.text();
+      if (file.name.toLowerCase().endsWith('.json')) {
+        // openFDA NDC download (results[].packaging[].package_ndc)
+        const { db, count } = buildDatabaseFromFda(JSON.parse(text));
+        setDrugDatabase(db);
+        setUploadStatus(`✓ Loaded ${count} packages from FDA database`);
+      } else {
+        // CSV: header row, then Barcode or NDC, Drug Name
+        const { db, count } = buildDatabaseFromCsv(text);
+        setDrugDatabase(db);
+        setUploadStatus(`✓ Loaded ${count} entries from CSV`);
       }
-      // CSV format
-      else {
-        const text = await file.text();
-        const lines = text.split('\n');
-        const database = {};
-        
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i].trim();
-          if (!line) continue;
-          
-          const matches = line.match(/(".*?"|[^,]+)(?=\s*,|\s*$)/g);
-          if (!matches || matches.length < 2) continue;
-          
-          const barcode = matches[0].replace(/"/g, '').trim();
-          const drugName = matches[1].replace(/"/g, '').trim();
-          
-          if (barcode && drugName) {
-            database[barcode] = drugName;
-            const ndc = parseNDC(barcode);
-            if (ndc) {
-              database[ndc] = drugName;
-              database[ndc.replace(/-/g, '')] = drugName;
-            }
-          }
-        }
-        
-        setDrugDatabase(database);
-        setUploadStatus(`✓ Loaded ${Object.keys(database).length} entries from CSV`);
-        setTimeout(() => setUploadStatus(''), 3000);
-      }
+      setTimeout(() => setUploadStatus(''), 5000);
     } catch (error) {
       console.error('File upload error:', error);
       setUploadStatus('✗ Error loading file - check format');
       setTimeout(() => setUploadStatus(''), 5000);
     }
-  };
-
-  const parseNDC = (barcode) => {
-    if (!barcode) return null;
-    
-    const cleaned = barcode.replace(/[^0-9]/g, '');
-    
-    let ndc = null;
-    
-    if (barcode.startsWith(']C1') && cleaned.length >= 10) {
-      const last10 = cleaned.substring(cleaned.length - 10);
-      const padded = '0' + last10;
-      ndc = `${padded.substring(0, 4)}-${padded.substring(4, 8)}-${padded.substring(8, 11)}`;
-    }
-    else if (barcode.includes('PIMS')) {
-      if (cleaned.length === 10) {
-        const padded = '0' + cleaned;
-        ndc = `${padded.substring(0, 4)}-${padded.substring(4, 8)}-${padded.substring(8, 11)}`;
-      } else if (cleaned.length === 11) {
-        ndc = `${cleaned.substring(0, 5)}-${cleaned.substring(5, 9)}-${cleaned.substring(9, 11)}`;
-      }
-    }
-    else if (cleaned.startsWith('3') && cleaned.length === 12) {
-      const ndcDigits = cleaned.substring(1, 12);
-      
-      if (ndcDigits.startsWith('0')) {
-        ndc = `${ndcDigits.substring(0, 4)}-${ndcDigits.substring(4, 8)}-${ndcDigits.substring(8, 11)}`;
-      } else {
-        ndc = `${ndcDigits.substring(0, 5)}-${ndcDigits.substring(5, 8)}-${ndcDigits.substring(8, 11)}`;
-      }
-    }
-    else if (cleaned.startsWith('01') && cleaned.length >= 16) {
-      const gtin = cleaned.substring(2, 16);
-      const ndcDigits = gtin.substring(3, 14);
-      ndc = `${ndcDigits.substring(0, 5)}-${ndcDigits.substring(5, 9)}-${ndcDigits.substring(9, 11)}`;
-    }
-    else if (cleaned.length === 11) {
-      ndc = `${cleaned.substring(0, 5)}-${cleaned.substring(5, 9)}-${cleaned.substring(9, 11)}`;
-    }
-    else if (cleaned.length === 10) {
-      const padded = '0' + cleaned;
-      ndc = `${padded.substring(0, 5)}-${padded.substring(5, 9)}-${padded.substring(9, 11)}`;
-    }
-    
-    return ndc;
-  };
-
-  const lookupDrugName = (barcode, ndc) => {
-    if (drugDatabase[barcode]) {
-      return drugDatabase[barcode];
-    }
-    
-    if (ndc) {
-      if (drugDatabase[ndc]) {
-        return drugDatabase[ndc];
-      }
-      const ndcClean = ndc.replace(/-/g, '');
-      if (drugDatabase[ndcClean]) {
-        return drugDatabase[ndcClean];
-      }
-    }
-    
-    return '';
   };
 
   const handleScan = () => {
@@ -165,13 +56,25 @@ export default function PharmacyDowntimeTracker() {
     const barcode = barcodeInput.trim();
     const qty = parseInt(qtyInput) || 1;
     const timestamp = new Date().toISOString();
-    const ndc = parseNDC(barcode);
-    const drugName = lookupDrugName(barcode, ndc);
+    const parsed = parseBarcode(barcode);
+    const resolved = resolveNdc(barcode, parsed, drugDatabase.size ? drugDatabase : null);
+    const ndc = displayNdc(parsed, resolved);
+    const drugName = resolved.drugName;
+    const warnings = [...parsed.warnings];
+    if (resolved.matched === 'ambiguous' && drugDatabase.size) {
+      warnings.push('NDC not in the drug database, so its layout is unknown');
+    }
 
     const newScan = {
       id: Date.now() + Math.random(),
       barcode,
-      ndc: ndc || 'N/A',
+      ndc,
+      ndc11: resolved.ndc11,
+      gtin: parsed.gtin,
+      lot: parsed.lot,
+      expiry: parsed.expiry,
+      serial: parsed.serial,
+      warnings,
       drugName,
       qty,
       pulledFrom,
@@ -181,7 +84,7 @@ export default function PharmacyDowntimeTracker() {
     };
 
     setScans(prev => [newScan, ...prev]);
-    setLastScan({ barcode, qty, pulledFrom, pharmacy, ndc, drugName });
+    setLastScan({ barcode, qty, pulledFrom, pharmacy, ndc, drugName, warnings });
     setShowFeedback(true);
     
     setBarcodeInput('');
@@ -189,7 +92,7 @@ export default function PharmacyDowntimeTracker() {
     setPulledFrom('SMS');
     barcodeInputRef.current?.focus();
 
-    setTimeout(() => setShowFeedback(false), 1000);
+    setTimeout(() => setShowFeedback(false), warnings.length ? 4000 : 1000);
   };
 
   const handleKeyPress = (e) => {
@@ -257,14 +160,17 @@ export default function PharmacyDowntimeTracker() {
     setTimeout(() => document.body.removeChild(undoMsg), 2000);
   };
 
+  // Group by NDC, not by raw barcode text: GS1 DataMatrix codes carry a unique
+  // serial number, so every unit of the same drug scans as a different barcode.
   const getTotalsByBarcode = () => {
     const totals = {};
     scans.forEach(scan => {
-      if (totals[scan.barcode]) {
-        totals[scan.barcode] += scan.qty;
-      } else {
-        totals[scan.barcode] = scan.qty;
+      const key = scan.ndc11 || scan.gtin || scan.barcode;
+      if (!totals[key]) {
+        totals[key] = { qty: 0, ndc: scan.ndc, ndc11: scan.ndc11, drugName: scan.drugName, barcode: scan.barcode };
       }
+      totals[key].qty += scan.qty;
+      if (!totals[key].drugName && scan.drugName) totals[key].drugName = scan.drugName;
     });
     return totals;
   };
@@ -272,15 +178,21 @@ export default function PharmacyDowntimeTracker() {
   const exportData = () => {
     const totals = getTotalsByBarcode();
     
-    let csvContent = "Barcode,Total Quantity\n";
-    Object.entries(totals).forEach(([barcode, qty]) => {
-      csvContent += `${barcode},${qty}\n`;
+    const csv = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const ndc11Text = (n) => (n ? `${n.slice(0, 5)}-${n.slice(5, 9)}-${n.slice(9)}` : '');
+
+    let csvContent = "NDC,NDC 11-digit,Drug Name,Total Quantity\n";
+    Object.values(totals).forEach((t) => {
+      csvContent += [csv(t.ndc11 ? t.ndc : t.barcode), csv(ndc11Text(t.ndc11)), csv(t.drugName), t.qty].join(',') + '\n';
     });
     
     csvContent += "\n\nDetailed Scan History\n";
-    csvContent += "Timestamp,Pharmacy,Barcode,NDC,Drug Name,Quantity,Pulled From\n";
+    csvContent += "Timestamp,Pharmacy,Barcode,NDC,Drug Name,Quantity,Pulled From,NDC 11-digit,GTIN,Lot,Expiration,Serial\n";
     scans.slice().reverse().forEach(scan => {
-      csvContent += `${scan.timestamp},${scan.pharmacy},"${scan.barcode}",${scan.ndc},"${scan.drugName}",${scan.qty},${scan.pulledFrom}\n`;
+      csvContent += [
+        scan.timestamp, scan.pharmacy, csv(scan.barcode.replace(/\u001d/g, ' ')), csv(scan.ndc), csv(scan.drugName), scan.qty, scan.pulledFrom,
+        csv(ndc11Text(scan.ndc11)), csv(scan.gtin), csv(scan.lot), csv(scan.expiry), csv(scan.serial)
+      ].join(',') + '\n';
     });
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -531,6 +443,9 @@ export default function PharmacyDowntimeTracker() {
               <p className="text-green-800 font-semibold">
                 ✓ Recorded: {lastScan.drugName || `NDC ${lastScan.ndc}`} - Qty: {lastScan.qty} - From: {lastScan.pulledFrom} - Location: {lastScan.pharmacy}
               </p>
+              {lastScan.warnings?.length > 0 && (
+                <p className="text-amber-800 text-sm mt-1">⚠ {lastScan.warnings.join(' · ')}</p>
+              )}
             </div>
           )}
         </div>
@@ -542,10 +457,13 @@ export default function PharmacyDowntimeTracker() {
               <p className="text-gray-500 text-center py-8">No scans recorded yet</p>
             ) : (
               <div className="space-y-2 max-h-96 overflow-y-auto">
-                {Object.entries(totals).map(([barcode, qty]) => (
-                  <div key={barcode} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
-                    <span className="font-mono text-sm text-gray-700 break-all">{barcode}</span>
-                    <span className="font-bold text-indigo-600 ml-4">Qty: {qty}</span>
+                {Object.entries(totals).map(([key, t]) => (
+                  <div key={key} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                    <div className="min-w-0">
+                      {t.drugName && <p className="text-sm font-semibold text-gray-800">{t.drugName}</p>}
+                      <p className="font-mono text-sm text-gray-700 break-all">{t.ndc11 ? `NDC ${t.ndc}` : t.barcode}</p>
+                    </div>
+                    <span className="font-bold text-indigo-600 ml-4 flex-shrink-0">Qty: {t.qty}</span>
                   </div>
                 ))}
               </div>
@@ -575,7 +493,15 @@ export default function PharmacyDowntimeTracker() {
                           className="w-full font-semibold text-gray-800 px-2 py-1 border border-gray-300 rounded focus:border-indigo-500 focus:ring focus:ring-indigo-200"
                         />
                         <p className="font-mono text-xs text-gray-600 mt-1">NDC: {scan.ndc}</p>
-                        <p className="font-mono text-xs text-gray-500">Barcode: {scan.barcode}</p>
+                        <p className="font-mono text-xs text-gray-500 break-all">Barcode: {scan.barcode.replace(/\u001d/g, ' ')}</p>
+                        {(scan.lot || scan.expiry || scan.serial) && (
+                          <p className="font-mono text-xs text-gray-500">
+                            {[scan.lot && `Lot ${scan.lot}`, scan.expiry && `Exp ${scan.expiry}`, scan.serial && `SN ${scan.serial}`].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
+                        {scan.warnings?.length > 0 && (
+                          <p className="text-xs text-amber-700 mt-1">⚠ {scan.warnings.join(' · ')}</p>
+                        )}
                         <p className="text-xs text-gray-500 mt-1">{scan.displayTime} • {scan.pharmacy}</p>
                       </div>
                       <input

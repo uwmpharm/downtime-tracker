@@ -8,10 +8,10 @@ Originally built as a Claude artifact ([source](https://claude.ai/public/artifac
 
 - Pharmacy location selector (Harborview, Montlake, Northwest)
 - Barcode scan entry with quantity and "pulled from" (SMS/WMS); Enter or Tab records the scan
-- NDC parsing from common barcode formats (GS1 DataMatrix, UPC-A, PIMS, plain 10/11-digit)
-- Optional drug-name lookup: load an FDA NDC JSON file or a CSV (`Barcode, Drug Name`)
+- NDC parsing from UPC-A, EAN-13, GS1 DataMatrix / GS1-128 (with lot, expiration and serial), hyphenated NDCs, and plain 10- or 11-digit NDCs, with check-digit validation
+- Optional drug-name lookup: load the openFDA NDC JSON download or a CSV (`Barcode or NDC, Drug Name`). The database also settles which NDC layout (4-4-2, 5-3-2 or 5-4-1) a scanned 10-digit NDC uses
 - Editable scan history, undo last scan, and per-scan delete
-- Summary by medication and totals
+- Summary by NDC, so serialized DataMatrix scans of the same drug add up together
 - CSV export with totals and the detailed scan history
 
 All data stays in the browser tab. Nothing is saved or sent anywhere, so export before closing or refreshing the page.
@@ -26,6 +26,14 @@ npm run dev
 ```
 
 Then open the URL Vite prints (usually http://localhost:5173).
+
+## Test
+
+```bash
+npm test
+```
+
+Unit tests for the barcode parser are in `test/ndc.test.js`.
 
 ## Build
 
