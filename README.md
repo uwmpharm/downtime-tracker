@@ -63,7 +63,13 @@ GitHub Actions runs both on every push (`.github/workflows/ci.yml`). To use an a
 npm run build
 ```
 
-The static site is written to `dist/` and can be hosted anywhere, including GitHub Pages. Asset paths are relative, so it works from a subfolder.
+The static site is written to `dist/`. Asset paths are relative, so it works from a subfolder.
+
+## Live site
+
+**https://uwmpharm.github.io/downtime-tracker/**
+
+Every push to `main` builds and publishes it (`.github/workflows/pages.yml`). Open it once on each pharmacy computer while online; after that it works offline. Installing it from the browser's address bar (the install icon) adds it like an app.
 
 ## Project layout
 
