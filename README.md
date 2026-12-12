@@ -92,7 +92,7 @@ Saved scans carry a version number (`src/lib/scanStore.js`). When the scan forma
 
 ## FDA lookup relay
 
-`.github/workflows/deploy-worker.yml` deploys `worker/` when it changes, once two repository secrets are set: `CLOUDFLARE_API_TOKEN` (permission: Edit Cloudflare Workers) and `CLOUDFLARE_ACCOUNT_ID`. To set it up by hand:
+The relay in `worker/` is deployed to Cloudflare by hand when its code changes (rarely). The openFDA key is a Worker secret and is never in this repo; change it in the Cloudflare dashboard (Workers & Pages > fda-ndc-proxy > Settings > Variables and Secrets) or with wrangler:
 
 ```bash
 cd worker
