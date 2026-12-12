@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Download, Trash2, Package, AlertCircle, Undo, Wifi, WifiOff } from 'lucide-react';
 import { parseBarcode, resolveNdc, displayNdc, formatNdc11, buildDatabaseFromFda, buildDatabaseFromCsv } from './ndc.js';
-import { lookupFda } from './fda.js';
+import { lookupFda, checkReachable } from './fda.js';
 import { loadMap, saveMap, loadJson, saveJson, requestPersistence } from './storage.js';
 
 // Lookup status of a scan:
@@ -39,11 +39,15 @@ export default function PharmacyDowntimeTracker() {
   const [fdaCache, setFdaCache] = useState(() => new Map());
   const [settings, setSettings] = useState(() => ({ connected: true, apiKey: '', ...loadJson('dt.settings', {}) }));
   const [online, setOnline] = useState(() => navigator.onLine);
+  // null = not checked yet, true/false = last result of a real reachability check
+  const [reachable, setReachable] = useState(null);
   const [uploadStatus, setUploadStatus] = useState('');
   const barcodeInputRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  const connected = settings.connected && online;
+  // Connected mode needs all three: lookups switched on, a network, and the
+  // lookup service actually answering (a network alone isn't enough).
+  const connected = settings.connected && online && reachable !== false;
 
   // Refs so the lookup queue always sees current values.
   const connectedRef = useRef(connected);
@@ -69,6 +73,33 @@ export default function PharmacyDowntimeTracker() {
       window.removeEventListener('offline', update);
     };
   }, []);
+
+  const runReachabilityCheck = useCallback(async () => {
+    if (!settingsRef.current.connected || !navigator.onLine || document.hidden) return;
+    setReachable(await checkReachable({ apiKey: settingsRef.current.apiKey }));
+  }, []);
+
+  // Check when the app opens, when the network comes back, and when settings change.
+  useEffect(() => {
+    if (!settings.connected) return;
+    if (!online) { setReachable(null); return; }
+    runReachabilityCheck();
+  }, [online, settings.connected, settings.apiKey, runReachabilityCheck]);
+
+  // Keep checking: every minute while unreachable or while scans are waiting,
+  // otherwise every 5 minutes. Paused while the tab is in the background.
+  const hasPending = scans.some((s) => s.lookup === 'pending');
+  useEffect(() => {
+    if (!settings.connected || !online) return;
+    const delay = reachable === false || hasPending ? 60_000 : 300_000;
+    const timer = setInterval(runReachabilityCheck, delay);
+    const onVisible = () => { if (!document.hidden) runReachabilityCheck(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [settings.connected, online, reachable, hasPending, runReachabilityCheck]);
 
   useEffect(() => { saveJson('dt.scans', scans); }, [scans]);
   useEffect(() => { saveJson('dt.pharmacy', pharmacy); }, [pharmacy]);
@@ -133,6 +164,7 @@ export default function PharmacyDowntimeTracker() {
         updateScan(scan.id, { lookup: 'looking' });
         try {
           const hit = await lookupFda(parsed.candidates, { apiKey: settingsRef.current.apiKey, background });
+          setReachable(true);
           if (!hit) {
             updateScan(scan.id, { lookup: 'notfound' });
             continue;
@@ -149,7 +181,15 @@ export default function PharmacyDowntimeTracker() {
           updateScan(scan.id, (s) => applyEntry(s, entry, hit.ndc11, hit.level === 'package' ? 'fda' : 'fda-product'));
         } catch (err) {
           const offline = err.name === 'TimeoutError' || err instanceof TypeError || !navigator.onLine;
-          updateScan(scan.id, offline ? { lookup: 'pending' } : { lookup: 'error', lookupError: err.message });
+          if (offline) {
+            // Switch to local mode now so the rest of the queue doesn't wait on timeouts.
+            connectedRef.current = false;
+            setReachable(false);
+            updateScan(scan.id, { lookup: 'pending' });
+          } else {
+            setReachable(true);
+            updateScan(scan.id, { lookup: 'error', lookupError: err.message });
+          }
         }
       }
     } finally {
@@ -533,9 +573,11 @@ export default function PharmacyDowntimeTracker() {
               {connected ? <Wifi className="w-5 h-5 text-green-700" aria-hidden="true" /> : <WifiOff className="w-5 h-5 text-gray-600" aria-hidden="true" />}
               {connected
                 ? 'Connected mode: unknown NDCs are looked up from the FDA'
-                : settings.connected
-                  ? 'Local mode: offline. Lookups will run when the connection returns'
-                  : 'Local mode: online lookups are off'}
+                : !settings.connected
+                  ? 'Local mode: online lookups are off'
+                  : !online
+                    ? 'Local mode: offline. Lookups will run when the connection returns'
+                    : 'Local mode: the network is up but the FDA lookup service can\u2019t be reached. Checking again every minute'}
             </p>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input

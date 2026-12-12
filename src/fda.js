@@ -99,3 +99,20 @@ export async function lookupFda(candidates, { apiKey = '', background = false } 
   const match = candidates.find((c) => c.ndc11.startsWith(n9));
   return { ...describeProduct(p), ndc10: match?.ndc10 || '', ndc11: match?.ndc11 || '', packageDescription: '', level: 'product' };
 }
+
+/**
+ * Can lookups actually get through right now? navigator.onLine only says a
+ * network exists, not that the internet (or our relay) is reachable, e.g. on
+ * a hospital network that blocks outside sites or a Wi-Fi sign-in page.
+ */
+export async function checkReachable({ apiKey = '' } = {}) {
+  const url = apiKey
+    ? `${FDA_ENDPOINT}?api_key=${encodeURIComponent(apiKey)}&search=finished:true&limit=1`
+    : `${RELAY_URL}/health`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000), priority: 'low', cache: 'no-store' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

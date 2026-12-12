@@ -2,6 +2,7 @@
 // The openFDA API key is stored as a Worker secret (FDA_API_KEY) and never
 // reaches the browser or the repo.
 //
+// GET /health  -> { ok: true } (reachability check, no FDA call)
 // GET /ndc?search=<openFDA search>&limit=<1-10>
 //   Only the NDC endpoint is relayed, only `search` on package_ndc/product_ndc
 //   is accepted, and only browsers on ALLOWED_ORIGINS may call it.
@@ -39,6 +40,12 @@ export default {
 
     if (!origin) return json(403, { error: { code: 'ORIGIN_NOT_ALLOWED' } }, null);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    // Cheap reachability check for the app's connected/local status. No FDA call.
+    if (request.method === 'GET' && url.pathname === '/health') {
+      const res = json(200, { ok: true }, origin);
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
     if (request.method !== 'GET' || url.pathname !== '/ndc') return json(404, { error: { code: 'NOT_FOUND' } }, origin);
 
     // URLSearchParams decodes + as a space; openFDA needs the + back for OR.

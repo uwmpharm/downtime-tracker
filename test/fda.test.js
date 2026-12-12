@@ -81,3 +81,17 @@ test('background lookups use low fetch priority', async () => {
   await lookupFda(parseBarcode('300021433802').candidates, { background: true });
   assert.equal(calls[0].opts.priority, 'low');
 });
+
+test('reachability: relay health by default, openFDA with own key', async () => {
+  const { checkReachable } = await import('../src/fda.js');
+  mockFetch(() => ({ body: { ok: true } }));
+  assert.equal(await checkReachable(), true);
+  assert.match(calls[0].url, /workers\.dev\/health$/);
+  assert.equal(calls[0].opts.priority, 'low');
+  await checkReachable({ apiKey: 'k' });
+  assert.match(calls[1].url, /api\.fda\.gov\/drug\/ndc\.json\?api_key=k&/);
+  mockFetch(() => ({ status: 500 }));
+  assert.equal(await checkReachable(), false);
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  assert.equal(await checkReachable(), false);
+});
