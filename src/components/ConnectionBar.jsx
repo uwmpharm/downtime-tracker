@@ -10,7 +10,11 @@ function statusText({ connected, enabled, online }) {
 
 function formatDate(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  // A bare date ("2026-12-11") is a calendar day; new Date() would read it as
+  // UTC midnight, which shows as the day before in US time zones.
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const date = day ? new Date(+day[1], +day[2] - 1, +day[3]) : new Date(iso);
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export default function ConnectionBar({ connectivity, settings, setSettings, offlineDb, savedCount }) {

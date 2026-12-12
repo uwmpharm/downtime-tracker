@@ -10,6 +10,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     ...devices['Desktop Chrome'],
+    timezoneId: 'America/Los_Angeles', // the pharmacies' time zone; catches date shifts
     launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
   },
   webServer: {

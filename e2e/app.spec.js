@@ -13,6 +13,7 @@ test('offline drug list names scans with no network', async ({ page, context }) 
   const net = await mockNetwork(context);
   await page.goto('/');
   await expect(page.getByText(/Offline drug list: 1 packages/)).toBeVisible();
+  await expect(page.getByText(/FDA data from Dec 8, 2026/)).toBeVisible(); // calendar day, not shifted by time zone
   expect(net.calls.snapshot).toBe(1);
 
   await context.setOffline(true);
