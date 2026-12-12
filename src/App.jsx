@@ -31,7 +31,7 @@ import ScanItem from './components/ScanItem.jsx';
 import SidePanel, { formatDate } from './components/SidePanel.jsx';
 import UpdateBanner from './components/UpdateBanner.jsx';
 import CampusBadge from './components/CampusBadge.jsx';
-import { campusColor } from './lib/campuses.js';
+import { campusColor, campusName } from './lib/campuses.js';
 
 const today = () => new Date().toISOString().split('T')[0];
 
@@ -48,7 +48,7 @@ function connectionStatus({ connected, enabled, online }) {
   return ['warning', 'Local mode: the FDA lookup service can’t be reached. Checking every minute'];
 }
 
-const recordedText = (s) => `Recorded: ${s.drugName || `NDC ${s.ndc}`} - Qty: ${s.qty} - From: ${s.pulledFrom} - Location: ${s.pharmacy}`;
+const recordedText = (s) => `Recorded: ${s.drugName || `NDC ${s.ndc}`} · Qty ${s.qty} · From ${s.pulledFrom} · ${campusName(s.pharmacy)}`;
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
 const FEEDBACK_ICON = {
@@ -135,7 +135,7 @@ export default function App() {
 
   const saveBackup = () => {
     downloadFile(`downtime_backup_${pharmacy}_${today()}.json`, buildBackup({ scans, pharmacy }), 'application/json');
-    tell({ kind: 'info', text: `Backup saved with ${scans.length} scans. Use Restore Backup on another computer to continue there.` });
+    tell({ kind: 'info', text: `Backup saved with ${scans.length} scans. Use Restore backup on another computer to continue there.` });
   };
 
   const restoreBackup = async (file) => {
@@ -157,7 +157,7 @@ export default function App() {
   const confirmClearAll = () => confirm.show({
     title: 'Clear all data?',
     description: `This deletes all ${scans.length} scans from this computer and can’t be undone.${unexported ? ' Some scans haven’t been exported.' : ''}`,
-    actionLabel: 'Clear All',
+    actionLabel: 'Clear all',
     onAction: () => { clearAll(); setFeedback(null); confirm.hide(); },
   });
 
@@ -189,7 +189,7 @@ export default function App() {
         <StackItem size="fill">
           <VStack gap={1}>
             <HStack gap={2} vAlign="center" wrap="wrap">
-              <Heading level={1}>Pharmacy Downtime Tracker</Heading>
+              <Heading level={1} color="accent">Pharmacy Downtime Tracker</Heading>
               <CampusBadge name={pharmacy} />
             </HStack>
             <HStack gap={1.5} vAlign="center">
@@ -203,12 +203,12 @@ export default function App() {
           </VStack>
         </StackItem>
         <HStack gap={2} vAlign="center">
-          <Button label="Undo Last" variant="ghost" icon={<Icon icon={Undo2} />} onClick={undoLast} isDisabled={!scans.length} disabledMessage="No scans yet" />
+          <Button label="Undo last" variant="ghost" icon={<Icon icon={Undo2} />} onClick={undoLast} isDisabled={!scans.length} disabledMessage="No scans yet" />
           <Button label="Export" variant="primary" icon={<Icon icon={Download} />} onClick={exportCsv} isDisabled={!scans.length} disabledMessage="No scans to export" />
           <MoreMenu
             label="More actions"
             alignment="end"
-            items={[{ label: 'Clear All', variant: 'destructive', onClick: confirmClearAll, isDisabled: !scans.length }]}
+            items={[{ label: 'Clear all', variant: 'destructive', onClick: confirmClearAll, isDisabled: !scans.length }]}
           />
         </HStack>
       </HStack>
@@ -281,7 +281,7 @@ export default function App() {
           <DialogHeader title="Next steps" onOpenChange={setShowNextSteps} />
           <VStack gap={2}>
             <Text type="body">Once the CSV file is downloaded, email a copy to Don Bomgaars.</Text>
-            <Text type="body">Include your campus in the email: HMC (Harborview Medical Center), ML (Montlake) or NW (Northwest).</Text>
+            <Text type="body">Include your campus in the email: Harborview Medical Center, UW Medical Center – Montlake or UW Medical Center – Northwest.</Text>
           </VStack>
           <HStack hAlign="end">
             <Button label="Got it" variant="primary" onClick={() => setShowNextSteps(false)} />

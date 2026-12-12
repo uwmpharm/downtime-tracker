@@ -9,7 +9,7 @@ import { ScanBarcode } from 'lucide-react';
 import CampusBadge from './CampusBadge.jsx';
 import { CAMPUSES } from '../lib/campuses.js';
 
-const PHARMACIES = Object.keys(CAMPUSES);
+const PHARMACIES = Object.entries(CAMPUSES).map(([value, c]) => ({ value, label: c.name }));
 const campusOption = (option) => <CampusBadge name={option.value} />;
 const SOURCES = ['SMS', 'WMS'];
 
@@ -17,7 +17,7 @@ const SOURCES = ['SMS', 'WMS'];
  * Barcode entry. Enter records a scan. Tab records too when the barcode field
  * has text (many scanners send Tab after a barcode), but on an empty field
  * Tab moves focus as normal, so keyboard users aren't trapped.
- * "Pulled From" keeps its last value between scans.
+ * "Pulled from" keeps its last value between scans.
  */
 export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledFrom, onScan }) {
   const [barcode, setBarcode] = useState('');
@@ -54,11 +54,11 @@ export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledF
         renderValue={campusOption}
         renderOption={campusOption}
         size="lg"
-        width={168}
+        width={300}
       />
       <StackItem size="fill">
         <TextInput
-          label="Scan Barcode"
+          label="Scan barcode"
           htmlName="barcode"
           value={barcode}
           onChange={setBarcode}
@@ -82,7 +82,7 @@ export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledF
         size="lg"
         width={96}
       />
-      <Selector label="Pulled From" options={SOURCES} value={pulledFrom} onChange={(v) => v && setPulledFrom(v)} size="lg" width={112} />
+      <Selector label="Pulled from" options={SOURCES} value={pulledFrom} onChange={(v) => v && setPulledFrom(v)} size="lg" width={112} />
       <Button label="Record" variant="primary" size="lg" onClick={record} />
     </HStack>
   );

@@ -55,7 +55,7 @@ export async function mockNetwork(context, { snapshotProducts = [TRULICITY], fda
 }
 
 export async function scan(page, barcode, { qty } = {}) {
-  const box = page.getByLabel('Scan Barcode');
+  const box = page.getByLabel('Scan barcode');
   await box.fill(barcode);
   if (qty) await page.getByRole('textbox', { name: 'Quantity', exact: true }).fill(String(qty));
   await box.press('Enter');

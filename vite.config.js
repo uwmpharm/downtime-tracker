@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'Pharmacy Downtime Tracker',
         short_name: 'Downtime',
         description: 'Track medication inventory during pharmacy system downtime.',
-        theme_color: '#4f46e5',
-        background_color: '#eef2ff',
+        theme_color: '#32006E',
+        background_color: '#F5F5F5',
         display: 'standalone',
         start_url: './',
         icons: [

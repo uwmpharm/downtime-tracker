@@ -8,6 +8,7 @@ import "@astryxdesign/theme-neutral/theme.css";
 import "@astryxdesign/theme-neutral/fonts.css";
 import {downtimeTheme as _astryxTheme1} from "./themes/downtime/downtime.js";
 import "./themes/downtime/downtime.css";
+import "./themes/downtime/downtime.fonts.css";
 
 export const themes = {
   "neutral": _astryxTheme0,

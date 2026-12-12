@@ -65,7 +65,7 @@ function Instructions({ level }) {
       <VStack gap={1}>
         <Text type="body">1. Scan medication barcodes with a PIMS-configured scanner.</Text>
         <Text type="body">2. Drug names come from the offline drug list, or from the FDA when connected.</Text>
-        <Text type="body">3. Export and email the CSV to Don Bomgaars with your campus (HMC, ML or NW).</Text>
+        <Text type="body">3. Export and email the CSV to Don Bomgaars with your campus name.</Text>
       </VStack>
     </Collapsible>
   );
@@ -128,8 +128,8 @@ function Backup({ level, hasScans, onSave, onRestore }) {
     <Collapsible defaultIsOpen={false} trigger={<Heading level={4} accessibilityLevel={level}>Backup</Heading>}>
       <VStack gap={3}>
         <Text type="supporting" color="secondary">Move this session to another computer: save a backup here, then restore it there.</Text>
-        <Button label="Save Backup" size="sm" onClick={onSave} isDisabled={!hasScans} disabledMessage="No scans to back up" />
-        <FileInput label="Restore Backup" accept=".json,application/json" value={file} onChange={pick} placeholder="Choose a backup file" width="100%" />
+        <Button label="Save backup" size="sm" onClick={onSave} isDisabled={!hasScans} disabledMessage="No scans to back up" />
+        <FileInput label="Restore backup" accept=".json,application/json" value={file} onChange={pick} placeholder="Choose a backup file" width="100%" />
       </VStack>
     </Collapsible>
   );

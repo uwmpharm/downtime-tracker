@@ -1,0 +1,10 @@
+/* UW Medicine brand fonts for the downtime theme, self-hosted so they work
+   offline: Encode Sans (headings) and Open Sans (body), latin subset. */
+@import '@fontsource/encode-sans/latin-400.css';
+@import '@fontsource/encode-sans/latin-500.css';
+@import '@fontsource/encode-sans/latin-600.css';
+@import '@fontsource/encode-sans/latin-700.css';
+@import '@fontsource/open-sans/latin-400.css';
+@import '@fontsource/open-sans/latin-500.css';
+@import '@fontsource/open-sans/latin-600.css';
+@import '@fontsource/open-sans/latin-700.css';

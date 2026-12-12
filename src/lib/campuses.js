@@ -1,10 +1,13 @@
-// Campus colors, used wherever the pharmacy shows: blue for Harborview,
-// purple for Montlake, green for Northwest. Values are Astryx color names
-// (Badge and Card variants), so the theme supplies the actual shades.
+// Campuses, keyed by the value saved with each scan and exported in the CSV.
+// Names follow UW Medicine house style (campus names take a spaced en dash).
+// Colors are Astryx color names that the theme maps to UW Medicine brand
+// families: blue for Harborview, magenta (the brand's secondary purple) for
+// Montlake, teal for Northwest.
 export const CAMPUSES = {
-  Harborview: { color: 'blue', code: 'HMC' },
-  Montlake: { color: 'purple', code: 'ML' },
-  Northwest: { color: 'green', code: 'NW' },
+  Harborview: { name: 'Harborview Medical Center', color: 'blue' },
+  Montlake: { name: 'UW Medical Center \u2013 Montlake', color: 'purple' },
+  Northwest: { name: 'UW Medical Center \u2013 Northwest', color: 'teal' },
 };
 
-export const campusColor = (name) => CAMPUSES[name]?.color || 'gray';
+export const campusColor = (key) => CAMPUSES[key]?.color || 'gray';
+export const campusName = (key) => CAMPUSES[key]?.name || key;

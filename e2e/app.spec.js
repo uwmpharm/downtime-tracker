@@ -22,7 +22,7 @@ test('offline drug list names scans with no network', async ({ page, context }) 
   const item = history(page).getByRole('listitem').first();
   await expect(item.getByRole('textbox', { name: 'Drug name' })).toHaveValue('Trulicity');
   await expect(item).toContainText('From offline drug list');
-  await expect(page.getByRole('main').getByText(/^Recorded: Trulicity - Qty: 1/)).toBeVisible(); // follows the lookup
+  await expect(page.getByRole('main').getByText(/^Recorded: Trulicity · Qty 1 · From SMS · Harborview Medical Center/)).toBeVisible(); // follows the lookup
   await expect(item).toContainText('4 syringes (0.5 mL each) per package');
   expect(net.calls.ndc).toBe(0);
 });
@@ -57,13 +57,13 @@ test('scans made while the service is unreachable are looked up once it returns'
 test('scanning: Pulled From is kept, Tab records only with text', async ({ page, context }) => {
   await mockNetwork(context);
   await page.goto('/');
-  await choose(page, 'Pulled From', 'WMS');
-  const box = page.getByRole('textbox', { name: 'Scan Barcode' });
+  await choose(page, 'Pulled from', 'WMS');
+  const box = page.getByRole('textbox', { name: 'Scan barcode' });
   await box.fill(UPC_TRULICITY);
   await box.press('Tab');
   await expect(history(page).getByRole('listitem')).toHaveCount(1);
   await expect(box).toBeFocused();
-  await expect(page.getByRole('combobox', { name: 'Pulled From', exact: true })).toContainText('WMS');
+  await expect(page.getByRole('combobox', { name: 'Pulled from', exact: true })).toContainText('WMS');
   await expect(history(page).getByRole('combobox', { name: 'Pulled from for this scan' })).toContainText('WMS');
 
   await box.press('Tab'); // empty field: focus moves on
@@ -74,12 +74,12 @@ test('scanning: Pulled From is kept, Tab records only with text', async ({ page,
 test('campus choice is remembered and tagged on the page and each scan', async ({ page, context }) => {
   await mockNetwork(context);
   await page.goto('/');
-  await choose(page, 'Pharmacy', 'Montlake');
-  await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Tracker' }).locator('xpath=..').getByText('Montlake')).toBeVisible();
+  await choose(page, 'Pharmacy', 'UW Medical Center – Montlake');
+  await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Tracker' }).locator('xpath=..').getByText('UW Medical Center – Montlake')).toBeVisible();
   await scan(page, UPC_TRULICITY);
-  await expect(history(page).getByRole('listitem').first()).toContainText('Montlake');
+  await expect(history(page).getByRole('listitem').first()).toContainText('UW Medical Center – Montlake');
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText('Montlake');
+  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText('UW Medical Center – Montlake');
 });
 
 test('delete asks first, starts on Cancel and closes with Esc', async ({ page, context }) => {
@@ -116,7 +116,7 @@ test('handoff: unexported warning, safe CSV export, backup and restore', async (
 
   await summary(page).getByRole('button', { name: 'Backup' }).click();
   const backupDownload = page.waitForEvent('download');
-  await summary(page).getByRole('button', { name: 'Save Backup' }).click();
+  await summary(page).getByRole('button', { name: 'Save backup' }).click();
   const download = await backupDownload;
   expect(download.suggestedFilename()).toMatch(/^downtime_backup_Harborview_\d{4}-\d{2}-\d{2}\.json$/);
   const backupPath = test.info().outputPath(download.suggestedFilename());
