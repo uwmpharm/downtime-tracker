@@ -33,8 +33,7 @@ function Totals({ scans, totals, level }) {
   );
 }
 
-// Short, scannable steps for a busy downtime. Opens on its own until the
-// first scan, then stays out of the way.
+// Short, scannable steps for a busy downtime. Open by default; it can be collapsed.
 const STEPS = [
   ['Check the pharmacy.', 'Make sure it shows your campus.'],
   ['Set the quantity in single units', '(1 tablet, 1 vial) and pick SMS or WMS.'],
@@ -44,9 +43,9 @@ const STEPS = [
   ['After the email is sent,', 'clear the data (⋯ menu, Clear all).'],
 ];
 
-function Instructions({ level, hasScans }) {
+function Instructions({ level }) {
   return (
-    <Collapsible defaultIsOpen={!hasScans} trigger={<Heading level={4} accessibilityLevel={level}>During PIMS downtime</Heading>}>
+    <Collapsible defaultIsOpen trigger={<Heading level={4} accessibilityLevel={level}>During PIMS downtime</Heading>}>
       <VStack gap={2}>
         <List listStyle="decimal" density="compact">
           {STEPS.map(([lead, rest]) => (
@@ -138,7 +137,7 @@ export default function SidePanel({ level = 2, scans, totals, settings, setSetti
     <VStack gap={4}>
       <Totals scans={scans} totals={totals} level={level} />
       <Divider />
-      <Instructions level={level} hasScans={scans.length > 0} />
+      <Instructions level={level} />
       <LookupSettings level={level} settings={settings} setSettings={setSettings} connected={connected} offlineDb={offlineDb} savedCount={savedCount} />
       <Backup level={level} hasScans={scans.length > 0} onSave={onSaveBackup} onRestore={onRestoreBackup} />
     </VStack>
