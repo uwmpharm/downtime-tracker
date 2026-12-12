@@ -1,6 +1,5 @@
 // CSV export: totals by NDC, then every scan.
 
-import { formatNdc11 } from './ndc.js';
 import { quantityText } from './units.js';
 
 /**
@@ -15,7 +14,8 @@ export function csvCell(value) {
 }
 
 const row = (cells) => cells.map(csvCell).join(',');
-const ndc11Text = (n) => (n ? formatNdc11(n) : '');
+// Digits only, no dashes, so it pastes cleanly into other systems.
+const ndc11Text = (n) => (n ? n.replace(/\D/g, '') : '');
 const unitsPer = (u) => (u ? `${u.count} ${u.unit}${u.measure ? ` (${u.measure})` : ''}` : '');
 
 /**

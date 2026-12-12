@@ -57,8 +57,9 @@ test('quantity without a known pack size reads as units', () => {
 test('CSV has totals in units and detail rows', () => {
   const csv = buildCsv([scan({ drugName: '=bad', qty: 2 })]);
   assert.match(csv, /"NDC","NDC 11-digit","Drug Name","Quantity","Unit","Units per Package"/);
-  assert.match(csv, /"0002-1433-80","00002-1433-80","'=bad","2","syringe","4 syringe \(0.5 mL\)"/);
+  assert.match(csv, /"0002-1433-80","00002143380","'=bad","2","syringe","4 syringe \(0.5 mL\)"/);
   assert.match(csv, /Detailed Scan History/);
+  assert.doesNotMatch(csv, /\d{5}-\d{4}-\d{2}"/, 'no dashed 11-digit NDC anywhere');
   assert.match(csv, /"Drug Name","Quantity","Unit","Pulled From"/);
 });
 
