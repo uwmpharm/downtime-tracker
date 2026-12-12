@@ -21,7 +21,7 @@ test('offline drug list names scans with no network', async ({ page, context }) 
   await scan(page, UPC_TRULICITY);
   const item = history(page).getByRole('listitem').first();
   await expect(item.getByRole('textbox', { name: 'Drug name' })).toHaveValue('Trulicity');
-  await expect(item).toContainText('From offline drug list');
+  await expect(item).not.toContainText('From offline drug list'); // source isn't shown once named
   await expect(page.getByRole('main').getByText(/^Recorded: Trulicity · 1 syringe · From SMS · Harborview Medical Center/)).toBeVisible(); // follows the lookup
   await expect(item).toContainText('4 syringes (0.5 mL each) per package');
   expect(net.calls.ndc).toBe(0);
@@ -33,7 +33,7 @@ test('connected mode looks up drugs missing from the offline list', async ({ pag
   await expect(page.getByText(/Offline list: 1 package/)).toBeVisible();
   await scan(page, UPC_LISINOPRIL, { qty: 3 });
   const item = history(page).getByRole('listitem').first();
-  await expect(item).toContainText('From FDA NDC Directory');
+  await expect(item).not.toContainText('FDA lookup waiting');
   await expect(item.getByRole('textbox', { name: 'Drug name' })).toHaveValue('Lisinopril');
   await page.getByRole('tab', { name: /By medication/ }).click();
   await expect(page.getByRole('row', { name: /Lisinopril/ })).toContainText('3 tablets');
@@ -73,13 +73,15 @@ test('scanning: Pulled From is kept, Tab records only with text', async ({ page,
   await expect(history(page).getByRole('listitem')).toHaveCount(1);
 });
 
-test('campus choice is remembered and tagged on the page and each scan', async ({ page, context }) => {
+test('campus choice is remembered, shown by the title and saved with each scan', async ({ page, context }) => {
   await mockNetwork(context);
   await page.goto('/');
   await choose(page, 'Pharmacy', 'UW Medical Center – Montlake');
   await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Tracker' }).locator('xpath=..').getByText('UW Medical Center – Montlake')).toBeVisible();
   await scan(page, UPC_TRULICITY);
-  await expect(history(page).getByRole('listitem').first()).toContainText('UW Medical Center – Montlake');
+  await expect(history(page).getByRole('listitem').first()).not.toContainText('Montlake'); // not repeated on each scan
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dt.scans')).scans[0]);
+  expect(saved.pharmacy).toBe('Montlake'); // still recorded and exported
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText('UW Medical Center – Montlake');
 });

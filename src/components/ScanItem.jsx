@@ -10,23 +10,21 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Trash2, TriangleAlert } from 'lucide-react';
 import { perPackageText, quantityText, pluralize } from '../lib/units.js';
-import CampusBadge from './CampusBadge.jsx';
 
+// Shown only while a scan still needs attention; named scans show no source.
 const LOOKUP = {
   looking: ['neutral', 'Looking up…'],
   pending: ['warning', 'FDA lookup waiting for connection'],
-  local: ['success', 'From offline drug list'],
-  fda: ['success', 'From FDA NDC Directory'],
   product: ['warning', 'Product found; this package size isn’t listed'],
   notfound: ['neutral', 'Not found in FDA NDC Directory'],
   error: ['error', 'FDA lookup failed'],
 };
 
-/** One scan in the history: editable name, quantity and source, plus details. */
+/** One scan in the list: editable name, quantity and source, plus NDC and drug details. */
 export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFromChange, onDelete, onRetry }) {
   const info = scan.info || {};
   const time = new Date(scan.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const ids = [`NDC ${scan.ndc}`, scan.lot && `Lot ${scan.lot}`, scan.expiry && `Exp ${scan.expiry}`, scan.serial && `SN ${scan.serial}`].filter(Boolean).join(' · ');
+  const ids = [`NDC ${scan.ndc}`, scan.lot && `Lot ${scan.lot}`, scan.expiry && `Exp ${scan.expiry}`, scan.serial && `SN ${scan.serial}`, time].filter(Boolean).join(' · ');
   const details = [info.strength, info.form, perPackageText(scan.units)].filter(Boolean).join(' · ');
   const unitWord = (scan.qty === 1 ? scan.units?.unit : scan.units?.unit && pluralize(scan.units.unit)) || (scan.qty === 1 ? 'unit' : 'units');
   const [dot, lookupText] = LOOKUP[scan.lookup] || [];
@@ -49,15 +47,15 @@ export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFrom
         <VStack gap={0.5}>
           <Text type="supporting" color="secondary">{ids}</Text>
           {details && <Text type="supporting" color="secondary">{details}</Text>}
-          <HStack gap={1.5} vAlign="center">
-            {dot && <StatusDot variant={dot} label={lookupText} />}
-            <Text type="supporting" color="secondary">
-              {scan.lookup === 'error' && scan.lookupError ? scan.lookupError : lookupText}
-              {` · ${time}`}
-            </Text>
-            <CampusBadge name={scan.pharmacy} />
-            {scan.lookup === 'error' && <Button label="Retry" variant="ghost" size="sm" onClick={onRetry} />}
-          </HStack>
+          {dot && (
+            <HStack gap={1.5} vAlign="center">
+              <StatusDot variant={dot} label={lookupText} />
+              <Text type="supporting" color="secondary">
+                {scan.lookup === 'error' && scan.lookupError ? scan.lookupError : lookupText}
+              </Text>
+              {scan.lookup === 'error' && <Button label="Retry" variant="ghost" size="sm" onClick={onRetry} />}
+            </HStack>
+          )}
           {scan.warnings?.length > 0 && (
             <HStack gap={1} vAlign="center">
               <Icon icon={TriangleAlert} size="sm" color="warning" />
