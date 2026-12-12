@@ -1,0 +1,76 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { lookupFda, ndc11ToNdc10Options, searchTermsFor } from '../src/fda.js';
+import { parseBarcode } from '../src/ndc.js';
+
+const TRULICITY = {
+  product_ndc: '0002-1433', brand_name: 'Trulicity', generic_name: 'Dulaglutide',
+  labeler_name: 'Eli Lilly and Company', dosage_form: 'INJECTION, SOLUTION',
+  active_ingredients: [{ name: 'DULAGLUTIDE', strength: '.75 mg/.5mL' }],
+  packaging: [{ package_ndc: '0002-1433-80', description: '4 SYRINGE in 1 CARTON' }],
+};
+
+let calls;
+function mockFetch(handler) {
+  calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url: String(url), opts });
+    const { status = 200, body = {} } = handler(String(url)) || {};
+    return { status, ok: status >= 200 && status < 300, json: async () => body };
+  };
+}
+beforeEach(() => { calls = []; });
+
+test('11-digit NDC maps back to possible FDA forms', () => {
+  assert.deepEqual(ndc11ToNdc10Options('00002143380'), ['0002-1433-80']);
+  assert.deepEqual(ndc11ToNdc10Options('12345067890'), ['12345-678-90']);
+  assert.deepEqual(ndc11ToNdc10Options('12345678901'), ['12345-6789-1']);
+  assert.deepEqual(ndc11ToNdc10Options('12345678912'), []);
+});
+
+test('ambiguous UPC searches all three layouts in one request', async () => {
+  mockFetch(() => ({ body: { results: [TRULICITY] } }));
+  const p = parseBarcode('300021433802');
+  assert.equal(searchTermsFor(p.candidates).length, 3);
+  const hit = await lookupFda(p.candidates);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /packaging\.package_ndc:%220002-1433-80%22\+packaging\.package_ndc:/);
+  assert.equal(hit.level, 'package');
+  assert.equal(hit.name, 'Trulicity');
+  assert.equal(hit.ndc10, '0002-1433-80');
+  assert.equal(hit.ndc11, '00002143380');
+  assert.equal(hit.strength, 'DULAGLUTIDE .75 mg/.5mL');
+  assert.equal(hit.packageDescription, '4 SYRINGE in 1 CARTON');
+  assert.ok(calls[0].opts.signal, 'request has a timeout signal');
+});
+
+test('API key goes first in the query string', async () => {
+  mockFetch(() => ({ body: { results: [TRULICITY] } }));
+  await lookupFda(parseBarcode('300021433802').candidates, { apiKey: 'abc123' });
+  assert.match(calls[0].url, /ndc\.json\?api_key=abc123&search=/);
+});
+
+test('package missing falls back to the product', async () => {
+  mockFetch((url) => (url.includes('package_ndc') ? { status: 404, body: { error: {} } } : { body: { results: [TRULICITY] } }));
+  const hit = await lookupFda(parseBarcode('0002-1433-99').candidates);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /product_ndc:%220002-1433%22/);
+  assert.equal(hit.level, 'product');
+  assert.equal(hit.name, 'Trulicity');
+});
+
+test('no match anywhere returns null', async () => {
+  mockFetch(() => ({ status: 404, body: { error: {} } }));
+  assert.equal(await lookupFda(parseBarcode('0002-1433-99').candidates), null);
+});
+
+test('rate limit gives a helpful error', async () => {
+  mockFetch(() => ({ status: 429 }));
+  await assert.rejects(lookupFda(parseBarcode('300021433802').candidates), /API key/);
+});
+
+test('background lookups use low fetch priority', async () => {
+  mockFetch(() => ({ body: { results: [TRULICITY] } }));
+  await lookupFda(parseBarcode('300021433802').candidates, { background: true });
+  assert.equal(calls[0].opts.priority, 'low');
+});

@@ -1,0 +1,93 @@
+// Look up NDCs in the FDA NDC Directory through the openFDA API.
+// https://open.fda.gov/apis/drug/ndc/
+//
+// No key: 240 requests/minute and 1,000/day per IP address. A hospital network
+// often shares one public IP, so a free API key (120,000/day) is recommended.
+
+import { normalizeHyphenatedNdc, normalizeProductNdc } from './ndc.js';
+
+const ENDPOINT = 'https://api.fda.gov/drug/ndc.json';
+const TIMEOUT_MS = 8000;
+
+/** Possible FDA-style hyphenated 10-digit NDCs for an 11-digit NDC. */
+export function ndc11ToNdc10Options(ndc11) {
+  const lab = ndc11.slice(0, 5), prod = ndc11.slice(5, 9), pkg = ndc11.slice(9);
+  const out = [];
+  if (lab[0] === '0') out.push(`${lab.slice(1)}-${prod}-${pkg}`);
+  if (prod[0] === '0') out.push(`${lab}-${prod.slice(1)}-${pkg}`);
+  if (pkg[0] === '0') out.push(`${lab}-${prod}-${pkg.slice(1)}`);
+  return out;
+}
+
+/** All hyphenated 10-digit forms worth searching for a parsed barcode. */
+export function searchTermsFor(candidates) {
+  const terms = new Set();
+  for (const c of candidates) {
+    if (c.ndc10 && c.ndc10.includes('-')) terms.add(c.ndc10);
+    else ndc11ToNdc10Options(c.ndc11).forEach((t) => terms.add(t));
+  }
+  return [...terms];
+}
+
+function buildUrl(field, terms, apiKey) {
+  const search = terms.map((t) => `${field}:"${t}"`).join('+');
+  const key = apiKey ? `api_key=${encodeURIComponent(apiKey)}&` : '';
+  // openFDA uses a literal + for OR, so only the quoted values are encoded.
+  return `${ENDPOINT}?${key}search=${search.replace(/"/g, '%22')}&limit=10`;
+}
+
+async function query(url, { background }) {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    priority: background ? 'low' : 'auto',
+  });
+  if (res.status === 404) return []; // openFDA answers "no matches" with 404
+  if (res.status === 429) throw new Error('FDA lookup limit reached; add an API key in settings');
+  if (!res.ok) throw new Error(`FDA lookup failed (HTTP ${res.status})`);
+  const data = await res.json();
+  return data.results || [];
+}
+
+function describeProduct(p) {
+  const ingredients = (p.active_ingredients || [])
+    .map((a) => `${a.name} ${a.strength}`.trim())
+    .join(', ');
+  return {
+    name: p.brand_name || p.generic_name || '',
+    generic: p.generic_name || '',
+    strength: ingredients,
+    form: p.dosage_form || '',
+    labeler: p.labeler_name || '',
+  };
+}
+
+/**
+ * Look up a parsed barcode. Returns null when the FDA directory has no match,
+ * or { ndc10, ndc11, name, generic, strength, form, labeler, packageDescription, level }
+ * where level is 'package' or 'product'. Throws on network errors and timeouts.
+ */
+export async function lookupFda(candidates, { apiKey = '', background = false } = {}) {
+  const terms = searchTermsFor(candidates);
+  if (!terms.length) return null;
+  const wanted = new Set(candidates.map((c) => c.ndc11));
+
+  const products = await query(buildUrl('packaging.package_ndc', terms, apiKey), { background });
+  for (const p of products) {
+    for (const pkg of p.packaging || []) {
+      const n = normalizeHyphenatedNdc(pkg.package_ndc || '');
+      if (n && wanted.has(n.ndc11)) {
+        return { ...describeProduct(p), ndc10: n.ndc10, ndc11: n.ndc11, packageDescription: pkg.description || '', level: 'package' };
+      }
+    }
+  }
+
+  // Package not listed (for example, a discontinued package size): try the product.
+  const productTerms = [...new Set(terms.map((t) => t.split('-').slice(0, 2).join('-')))];
+  const byProduct = await query(buildUrl('product_ndc', productTerms, apiKey), { background });
+  const wanted9 = new Set([...wanted].map((n) => n.slice(0, 9)));
+  const p = byProduct.find((x) => wanted9.has(normalizeProductNdc(x.product_ndc || '')));
+  if (!p) return null;
+  const n9 = normalizeProductNdc(p.product_ndc);
+  const match = candidates.find((c) => c.ndc11.startsWith(n9));
+  return { ...describeProduct(p), ndc10: match?.ndc10 || '', ndc11: match?.ndc11 || '', packageDescription: '', level: 'product' };
+}

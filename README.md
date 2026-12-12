@@ -14,7 +14,15 @@ Originally built as a Claude artifact ([source](https://claude.ai/public/artifac
 - Summary by NDC, so serialized DataMatrix scans of the same drug add up together
 - CSV export with totals and the detailed scan history
 
-All data stays in the browser tab. Nothing is saved or sent anywhere, so export before closing or refreshing the page.
+## Local and connected modes
+
+**Local mode** needs no internet. Once the app has been opened once, it's installed as an offline web app and opens with no network. Scans, settings, the loaded drug database and saved FDA results are stored on the device, so a reload or closed tab doesn't lose them. Drug names come from the loaded database (FDA NDC JSON or CSV) and from earlier FDA lookups.
+
+**Connected mode** is on when "Look up drugs online (FDA)" is checked and the device is online. Any scan that isn't in the local database is looked up in the [FDA NDC Directory](https://open.fda.gov/apis/drug/ndc/) for its name, generic name, strength, dosage form, labeler and package description. Results are saved, so the same NDC resolves offline afterwards. Scans made while offline are looked up automatically when the connection returns.
+
+Only NDC numbers are sent to the FDA. Without an API key, openFDA allows 1,000 lookups per day per IP address, and a hospital network may share one address. A free [openFDA API key](https://open.fda.gov/apis/authentication/) raises that to 120,000 per day; enter it under Settings.
+
+Data is kept until you click **Clear All**, so clear it after exporting.
 
 ## Run locally
 
@@ -25,7 +33,7 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (usually http://localhost:5173).
+Then open the URL Vite prints (usually http://localhost:5173). Offline support only works in a production build (`npm run build && npm run preview`) or when hosted over HTTPS.
 
 ## Test
 
@@ -33,7 +41,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 npm test
 ```
 
-Unit tests for the barcode parser are in `test/ndc.test.js`.
+Unit tests for the barcode parser and FDA lookup are in `test/`.
 
 ## Build
 
@@ -45,4 +53,4 @@ The static site is written to `dist/` and can be hosted anywhere, including GitH
 
 ## Stack
 
-React, Vite, Tailwind CSS 3, and lucide-react icons.
+React, Vite, Tailwind CSS 3, lucide-react icons, and vite-plugin-pwa for offline support.

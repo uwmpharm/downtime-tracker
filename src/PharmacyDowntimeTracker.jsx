@@ -1,26 +1,178 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Download, Trash2, Package, AlertCircle, Undo } from 'lucide-react';
-import { parseBarcode, resolveNdc, displayNdc, buildDatabaseFromFda, buildDatabaseFromCsv } from './ndc.js';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Download, Trash2, Package, AlertCircle, Undo, Wifi, WifiOff } from 'lucide-react';
+import { parseBarcode, resolveNdc, displayNdc, formatNdc11, buildDatabaseFromFda, buildDatabaseFromCsv } from './ndc.js';
+import { lookupFda } from './fda.js';
+import { loadMap, saveMap, loadJson, saveJson, requestPersistence } from './storage.js';
+
+// Lookup status of a scan:
+//   local       resolved from the loaded drug database or saved FDA results
+//   looking     FDA lookup in progress
+//   pending     needs an FDA lookup; runs when connected mode is available
+//   fda         found in the FDA NDC Directory (package level)
+//   fda-product only the product was found, not this package size
+//   notfound    not in the FDA NDC Directory
+//   error       lookup failed for a reason other than being offline
+//   none        nothing to look up (not a drug barcode)
+const DONE = new Set(['local', 'fda', 'fda-product', 'notfound', 'none']);
+
+const LOOKUP_LABEL = {
+  looking: 'Looking up in FDA directory…',
+  pending: 'FDA lookup waiting for connection',
+  fda: 'From FDA NDC Directory',
+  'fda-product': 'FDA: product found, this package size isn\u2019t listed',
+  notfound: 'Not found in FDA NDC Directory',
+};
 
 export default function PharmacyDowntimeTracker() {
-  const [scans, setScans] = useState([]);
+  const [scans, setScans] = useState(() => loadJson('dt.scans', []));
   const [barcodeInput, setBarcodeInput] = useState('');
   const [qtyInput, setQtyInput] = useState('1');
   const [pulledFrom, setPulledFrom] = useState('SMS');
-  const [pharmacy, setPharmacy] = useState('Harborview');
+  const [pharmacy, setPharmacy] = useState(() => loadJson('dt.pharmacy', 'Harborview'));
   const [lastScan, setLastScan] = useState(null);
   const [showFeedback, setShowFeedback] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [clearConfirm, setClearConfirm] = useState(false);
   const [showExportReminder, setShowExportReminder] = useState(false);
   const [drugDatabase, setDrugDatabase] = useState(() => new Map());
+  const [dbInfo, setDbInfo] = useState(() => loadJson('dt.dbInfo', null));
+  const [fdaCache, setFdaCache] = useState(() => new Map());
+  const [settings, setSettings] = useState(() => ({ connected: true, apiKey: '', ...loadJson('dt.settings', {}) }));
+  const [online, setOnline] = useState(() => navigator.onLine);
   const [uploadStatus, setUploadStatus] = useState('');
   const barcodeInputRef = useRef(null);
   const fileInputRef = useRef(null);
 
+  const connected = settings.connected && online;
+
+  // Refs so the lookup queue always sees current values.
+  const connectedRef = useRef(connected);
+  const settingsRef = useRef(settings);
+  const lookupDbRef = useRef({ drugDatabase, fdaCache });
+  const scansRef = useRef(scans);
+  connectedRef.current = connected;
+  settingsRef.current = settings;
+  lookupDbRef.current = { drugDatabase, fdaCache };
+  scansRef.current = scans;
+
   useEffect(() => {
     barcodeInputRef.current?.focus();
+    requestPersistence();
+    loadMap('drugDatabase').then(setDrugDatabase);
+    loadMap('fdaCache').then(setFdaCache);
+
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
   }, []);
+
+  useEffect(() => { saveJson('dt.scans', scans); }, [scans]);
+  useEffect(() => { saveJson('dt.pharmacy', pharmacy); }, [pharmacy]);
+  useEffect(() => { saveJson('dt.settings', settings); }, [settings]);
+
+  /** Read-only view over the loaded database plus saved FDA results. */
+  const lookupView = () => {
+    const { drugDatabase: a, fdaCache: b } = lookupDbRef.current;
+    return {
+      size: a.size + b.size,
+      get: (k) => b.get(k) ?? a.get(k),
+      has: (k) => b.has(k) || a.has(k),
+    };
+  };
+
+  const updateScan = (id, patch) => {
+    setScans((prev) => prev.map((s) => (s.id === id ? { ...s, ...(typeof patch === 'function' ? patch(s) : patch) } : s)));
+  };
+
+  /** Fields to apply to a scan from a database entry or FDA result. */
+  const applyEntry = (scan, entry, ndc11, lookup) => ({
+    ndc: entry.ndc10 || (ndc11 ? formatNdc11(ndc11) : scan.ndc),
+    ndc11: ndc11 || scan.ndc11,
+    drugName: scan.drugName || entry.name || '',
+    info: {
+      generic: entry.generic || '',
+      strength: entry.strength || '',
+      form: entry.form || '',
+      labeler: entry.labeler || '',
+      packageDescription: entry.packageDescription || '',
+    },
+    lookup,
+  });
+
+  // FDA lookups run one at a time so a fast scanner doesn't flood the API.
+  const queueRef = useRef([]);
+  const busyRef = useRef(false);
+
+  const processQueue = useCallback(async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      while (queueRef.current.length) {
+        const { scan, background } = queueRef.current.shift();
+        const current = scansRef.current.find((s) => s.id === scan.id) || scan;
+        if (DONE.has(current.lookup)) continue;
+        if (!connectedRef.current) {
+          updateScan(scan.id, { lookup: 'pending' });
+          continue;
+        }
+
+        // An earlier lookup may already have found this NDC.
+        const parsed = { candidates: scan.candidates || [] };
+        const view = lookupView();
+        const local = resolveNdc(scan.barcode, parsed, view);
+        if (local.matched === 'package') {
+          const entry = view.get(`ndc11:${local.ndc11}`);
+          updateScan(scan.id, (s) => applyEntry(s, entry, local.ndc11, 'local'));
+          continue;
+        }
+
+        updateScan(scan.id, { lookup: 'looking' });
+        try {
+          const hit = await lookupFda(parsed.candidates, { apiKey: settingsRef.current.apiKey, background });
+          if (!hit) {
+            updateScan(scan.id, { lookup: 'notfound' });
+            continue;
+          }
+          const entry = { name: hit.name, ndc10: hit.ndc10, generic: hit.generic, strength: hit.strength, form: hit.form, labeler: hit.labeler, packageDescription: hit.packageDescription };
+          setFdaCache((prev) => {
+            const next = new Map(prev);
+            if (hit.level === 'package' && hit.ndc11) next.set(`ndc11:${hit.ndc11}`, entry);
+            if (hit.ndc11) next.set(`ndc9:${hit.ndc11.slice(0, 9)}`, { ...entry, packageDescription: '' });
+            lookupDbRef.current = { ...lookupDbRef.current, fdaCache: next };
+            saveMap('fdaCache', next);
+            return next;
+          });
+          updateScan(scan.id, (s) => applyEntry(s, entry, hit.ndc11, hit.level === 'package' ? 'fda' : 'fda-product'));
+        } catch (err) {
+          const offline = err.name === 'TimeoutError' || err instanceof TypeError || !navigator.onLine;
+          updateScan(scan.id, offline ? { lookup: 'pending' } : { lookup: 'error', lookupError: err.message });
+        }
+      }
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
+
+  const enqueueLookup = useCallback((items, background = false) => {
+    queueRef.current.push(...items.map((scan) => ({ scan, background })));
+    processQueue();
+  }, [processQueue]);
+
+  // When connected mode becomes available, look up everything scanned while offline.
+  useEffect(() => {
+    if (!connected) return;
+    const waiting = scansRef.current.filter((s) => s.lookup === 'pending' || s.lookup === 'looking');
+    if (waiting.length) enqueueLookup(waiting, true);
+  }, [connected, enqueueLookup]);
+
+  const retryLookup = (scan) => {
+    updateScan(scan.id, { lookup: 'pending', lookupError: '' });
+    enqueueLookup([{ ...scan, lookup: 'pending' }]);
+  };
 
   const handleFileUpload = async (event) => {
     const file = event.target.files[0];
@@ -31,17 +183,16 @@ export default function PharmacyDowntimeTracker() {
 
     try {
       const text = await file.text();
-      if (file.name.toLowerCase().endsWith('.json')) {
-        // openFDA NDC download (results[].packaging[].package_ndc)
-        const { db, count } = buildDatabaseFromFda(JSON.parse(text));
-        setDrugDatabase(db);
-        setUploadStatus(`✓ Loaded ${count} packages from FDA database`);
-      } else {
-        // CSV: header row, then Barcode or NDC, Drug Name
-        const { db, count } = buildDatabaseFromCsv(text);
-        setDrugDatabase(db);
-        setUploadStatus(`✓ Loaded ${count} entries from CSV`);
-      }
+      const isJson = file.name.toLowerCase().endsWith('.json');
+      // JSON: openFDA NDC download (results[].packaging[].package_ndc)
+      // CSV: header row, then Barcode or NDC, Drug Name
+      const { db, count } = isJson ? buildDatabaseFromFda(JSON.parse(text)) : buildDatabaseFromCsv(text);
+      setDrugDatabase(db);
+      const info = { name: file.name, count, kind: isJson ? 'packages' : 'entries', loadedAt: new Date().toISOString() };
+      setDbInfo(info);
+      saveJson('dt.dbInfo', info);
+      await saveMap('drugDatabase', db);
+      setUploadStatus(`✓ Loaded ${count} ${info.kind}; saved on this device`);
       setTimeout(() => setUploadStatus(''), 5000);
     } catch (error) {
       console.error('File upload error:', error);
@@ -57,25 +208,31 @@ export default function PharmacyDowntimeTracker() {
     const qty = parseInt(qtyInput) || 1;
     const timestamp = new Date().toISOString();
     const parsed = parseBarcode(barcode);
-    const resolved = resolveNdc(barcode, parsed, drugDatabase.size ? drugDatabase : null);
+    const view = lookupView();
+    const resolved = resolveNdc(barcode, parsed, view.size ? view : null);
     const ndc = displayNdc(parsed, resolved);
-    const drugName = resolved.drugName;
     const warnings = [...parsed.warnings];
-    if (resolved.matched === 'ambiguous' && drugDatabase.size) {
-      warnings.push('NDC not in the drug database, so its layout is unknown');
-    }
+
+    const resolvedLocally = resolved.matched === 'package' || resolved.matched === 'barcode';
+    const entry = resolved.matched === 'package' ? view.get(`ndc11:${resolved.ndc11}`) : null;
+    let lookup = 'none';
+    if (resolvedLocally) lookup = 'local';
+    else if (parsed.candidates.length) lookup = connected ? 'looking' : 'pending';
 
     const newScan = {
       id: Date.now() + Math.random(),
       barcode,
       ndc,
       ndc11: resolved.ndc11,
+      candidates: parsed.candidates,
       gtin: parsed.gtin,
       lot: parsed.lot,
       expiry: parsed.expiry,
       serial: parsed.serial,
       warnings,
-      drugName,
+      drugName: resolved.drugName,
+      info: entry ? applyEntry({ drugName: '' }, entry, resolved.ndc11, 'local').info : null,
+      lookup,
       qty,
       pulledFrom,
       pharmacy,
@@ -84,8 +241,9 @@ export default function PharmacyDowntimeTracker() {
     };
 
     setScans(prev => [newScan, ...prev]);
-    setLastScan({ barcode, qty, pulledFrom, pharmacy, ndc, drugName, warnings });
+    setLastScan({ barcode, qty, pulledFrom, pharmacy, ndc, drugName: resolved.drugName, warnings });
     setShowFeedback(true);
+    if (lookup === 'looking') enqueueLookup([newScan]);
     
     setBarcodeInput('');
     setQtyInput('1');
@@ -187,11 +345,13 @@ export default function PharmacyDowntimeTracker() {
     });
     
     csvContent += "\n\nDetailed Scan History\n";
-    csvContent += "Timestamp,Pharmacy,Barcode,NDC,Drug Name,Quantity,Pulled From,NDC 11-digit,GTIN,Lot,Expiration,Serial\n";
+    csvContent += "Timestamp,Pharmacy,Barcode,NDC,Drug Name,Quantity,Pulled From,NDC 11-digit,GTIN,Lot,Expiration,Serial,Generic Name,Strength,Dosage Form,Labeler,Package,Name Source\n";
     scans.slice().reverse().forEach(scan => {
+      const info = scan.info || {};
       csvContent += [
         scan.timestamp, scan.pharmacy, csv(scan.barcode.replace(/\u001d/g, ' ')), csv(scan.ndc), csv(scan.drugName), scan.qty, scan.pulledFrom,
-        csv(ndc11Text(scan.ndc11)), csv(scan.gtin), csv(scan.lot), csv(scan.expiry), csv(scan.serial)
+        csv(ndc11Text(scan.ndc11)), csv(scan.gtin), csv(scan.lot), csv(scan.expiry), csv(scan.serial),
+        csv(info.generic), csv(info.strength), csv(info.form), csv(info.labeler), csv(info.packageDescription), csv(scan.lookup)
       ].join(',') + '\n';
     });
 
@@ -344,6 +504,14 @@ export default function PharmacyDowntimeTracker() {
                 <Undo className="w-4 h-4" />
                 Undo Last
               </button>
+              <button
+                onClick={clearAll}
+                disabled={scans.length === 0}
+                className="flex items-center gap-2 px-4 py-2 bg-white text-red-700 border border-red-300 rounded-lg hover:bg-red-50 disabled:text-gray-400 disabled:border-gray-200 disabled:cursor-not-allowed transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                Clear All
+              </button>
               <div className="relative group">
                 <button
                   onClick={exportData}
@@ -360,11 +528,51 @@ export default function PharmacyDowntimeTracker() {
             </div>
           </div>
 
+          <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg p-3 mb-3 border ${connected ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
+            <p className="flex items-center gap-2 font-semibold text-gray-800" role="status">
+              {connected ? <Wifi className="w-5 h-5 text-green-700" aria-hidden="true" /> : <WifiOff className="w-5 h-5 text-gray-600" aria-hidden="true" />}
+              {connected
+                ? 'Connected mode: unknown NDCs are looked up from the FDA'
+                : settings.connected
+                  ? 'Local mode: offline. Lookups will run when the connection returns'
+                  : 'Local mode: online lookups are off'}
+            </p>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={settings.connected}
+                onChange={(e) => setSettings((s) => ({ ...s, connected: e.target.checked }))}
+                className="w-4 h-4"
+              />
+              Look up drugs online (FDA)
+            </label>
+            <details className="text-sm text-gray-700">
+              <summary className="cursor-pointer">Settings</summary>
+              <div className="mt-2 space-y-2">
+                <label className="block">
+                  <span className="block mb-1">openFDA API key (optional; raises the daily limit from 1,000 to 120,000 lookups)</span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={settings.apiKey}
+                    onChange={(e) => setSettings((s) => ({ ...s, apiKey: e.target.value.trim() }))}
+                    className="w-full md:w-96 px-3 py-2 border border-gray-300 rounded"
+                  />
+                </label>
+                <p className="text-xs text-gray-600">
+                  Drug database: {dbInfo ? `${dbInfo.name} (${dbInfo.count} ${dbInfo.kind}), saved on this device` : 'none loaded'}
+                  {' · '}Saved FDA lookups: {[...fdaCache.keys()].filter((k) => k.startsWith('ndc11:')).length}
+                </p>
+                <p className="text-xs text-gray-600">Only NDC numbers are sent to the FDA. Scans stay on this device.</p>
+              </div>
+            </details>
+          </div>
+
           <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3">
             <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" />
             <div className="text-sm text-amber-800">
               <p className="font-semibold mb-1">During PIMS downtime:</p>
-              <p>1. Load drug database: FDA NDC JSON or custom CSV (Barcode, Drug Name)</p>
+              <p>1. Optional: load a drug database (FDA NDC JSON or CSV of Barcode, Drug Name) so names work offline. In connected mode, unknown NDCs are looked up automatically</p>
               <p>2. Use PIMS-configured scanner to capture medication barcodes</p>
               <p>3. Export captured data and email to Don Bomgaars</p>
             </div>
@@ -497,6 +705,23 @@ export default function PharmacyDowntimeTracker() {
                         {(scan.lot || scan.expiry || scan.serial) && (
                           <p className="font-mono text-xs text-gray-500">
                             {[scan.lot && `Lot ${scan.lot}`, scan.expiry && `Exp ${scan.expiry}`, scan.serial && `SN ${scan.serial}`].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
+                        {scan.info && (scan.info.strength || scan.info.form || scan.info.labeler) && (
+                          <p className="text-xs text-gray-600 mt-1">
+                            {[scan.info.strength, scan.info.form, scan.info.labeler].filter(Boolean).join(' • ')}
+                          </p>
+                        )}
+                        {scan.info?.packageDescription && (
+                          <p className="text-xs text-gray-500">{scan.info.packageDescription}</p>
+                        )}
+                        {LOOKUP_LABEL[scan.lookup] && (
+                          <p className={`text-xs mt-1 ${scan.lookup === 'fda' ? 'text-green-700' : 'text-gray-600'}`}>{LOOKUP_LABEL[scan.lookup]}</p>
+                        )}
+                        {scan.lookup === 'error' && (
+                          <p className="text-xs mt-1 text-red-700">
+                            {scan.lookupError || 'FDA lookup failed'}{' '}
+                            <button type="button" onClick={() => retryLookup(scan)} className="underline">Retry</button>
                           </p>
                         )}
                         {scan.warnings?.length > 0 && (
