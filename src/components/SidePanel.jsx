@@ -47,18 +47,23 @@ const STEPS = [
 function Instructions({ level, hasScans }) {
   return (
     <Collapsible defaultIsOpen={!hasScans} trigger={<Heading level={4} accessibilityLevel={level}>During PIMS downtime</Heading>}>
-      <List listStyle="decimal" density="compact">
-        {STEPS.map(([lead, rest]) => (
-          <ListItem
-            key={lead}
-            label={
-              <Text type="body">
-                <Text type="inherit" weight="semibold">{lead}</Text> {rest}
-              </Text>
-            }
-          />
-        ))}
-      </List>
+      <VStack gap={2}>
+        <List listStyle="decimal" density="compact">
+          {STEPS.map(([lead, rest]) => (
+            <ListItem
+              key={lead}
+              label={
+                <Text type="body">
+                  <Text type="inherit" weight="semibold">{lead}</Text> {rest}
+                </Text>
+              }
+            />
+          ))}
+        </List>
+        <Text type="body">
+          <Text type="inherit" weight="semibold">Switching computers?</Text> Open Backup below and select Save backup. On the other computer, open Backup and choose the file under Restore backup.
+        </Text>
+      </VStack>
     </Collapsible>
   );
 }
