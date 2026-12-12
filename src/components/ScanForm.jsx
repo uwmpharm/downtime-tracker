@@ -73,6 +73,7 @@ export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledF
       </StackItem>
       <TextInput
         label="Quantity"
+        labelTooltip="Counted in single units: 1 tablet, 1 vial, 1 syringe. Not packages."
         htmlName="qty"
         value={qty}
         onChange={setQty}

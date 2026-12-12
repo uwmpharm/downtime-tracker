@@ -27,7 +27,7 @@ function Totals({ scans, totals, level }) {
     <MetadataList title={<Heading level={4} accessibilityLevel={level}>Totals</Heading>}>
       <MetadataListItem label="Total scans">{scans.length}</MetadataListItem>
       <MetadataListItem label="Unique items">{totals.length}</MetadataListItem>
-      <MetadataListItem label="Total packages">{totals.reduce((sum, t) => sum + t.qty, 0)}</MetadataListItem>
+      <MetadataListItem label="Total units">{totals.reduce((sum, t) => sum + t.qty, 0)}</MetadataListItem>
     </MetadataList>
   );
 }

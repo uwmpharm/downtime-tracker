@@ -22,7 +22,7 @@ test('offline drug list names scans with no network', async ({ page, context }) 
   const item = history(page).getByRole('listitem').first();
   await expect(item.getByRole('textbox', { name: 'Drug name' })).toHaveValue('Trulicity');
   await expect(item).toContainText('From offline drug list');
-  await expect(page.getByRole('main').getByText(/^Recorded: Trulicity · Qty 1 · From SMS · Harborview Medical Center/)).toBeVisible(); // follows the lookup
+  await expect(page.getByRole('main').getByText(/^Recorded: Trulicity · 1 syringe · From SMS · Harborview Medical Center/)).toBeVisible(); // follows the lookup
   await expect(item).toContainText('4 syringes (0.5 mL each) per package');
   expect(net.calls.ndc).toBe(0);
 });
@@ -36,7 +36,8 @@ test('connected mode looks up drugs missing from the offline list', async ({ pag
   await expect(item).toContainText('From FDA NDC Directory');
   await expect(item.getByRole('textbox', { name: 'Drug name' })).toHaveValue('Lisinopril');
   await page.getByRole('tab', { name: /By medication/ }).click();
-  await expect(page.getByRole('row', { name: /Lisinopril/ })).toContainText('300 tablets');
+  await expect(page.getByRole('row', { name: /Lisinopril/ })).toContainText('3 tablets');
+  await expect(page.getByRole('row', { name: /Lisinopril/ })).toContainText('100 per package');
   expect(net.calls.ndc).toBeGreaterThan(0);
 });
 
@@ -95,7 +96,7 @@ test('by medication: one row per drug, search, and jump to a drug\u2019s scans',
   await page.getByRole('tab', { name: /By medication/ }).click();
   const table = page.getByRole('table');
   await expect(table.getByRole('row')).toHaveCount(3); // header + 2 drugs
-  await expect(table.getByRole('row', { name: /Trulicity/ })).toContainText('12 syringes');
+  await expect(table.getByRole('row', { name: /Trulicity/ })).toContainText('3 syringes');
 
   const search = page.getByRole('searchbox', { name: 'Search scans' });
   await search.fill('0002-1433');
@@ -142,7 +143,7 @@ test('handoff: unexported warning, safe CSV export, backup and restore', async (
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const csv = await readFile(await (await csvDownload).path(), 'utf8');
   expect(csv).toContain(`"'=Trulicity"`);
-  expect(csv).toContain('"8 syringes (0.5 mL each)"');
+  expect(csv).toContain('"\'=Trulicity","2","syringe"');
   await page.getByRole('dialog', { name: 'Next steps' }).getByRole('button', { name: 'Got it' }).click();
   await expect(page.getByText(/not exported yet/)).toBeHidden();
 
@@ -177,7 +178,7 @@ test('scans saved by the previous version are kept (v1 data migrates)', async ({
   await page.goto('/');
   await expect(drugNames(page)).toHaveValue('Old scan');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dt.scans')));
-  expect(saved.version).toBe(2);
+  expect(saved.version).toBe(3);
 });
 
 test.describe('offline app', () => {

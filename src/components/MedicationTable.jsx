@@ -4,7 +4,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { totalUnitsText } from '../lib/exportCsv.js';
+import { totalQuantityText, packSizeText } from '../lib/exportCsv.js';
 
 const ndcText = (t) => (t.ndc && t.ndc !== 'N/A' ? t.ndc : t.barcode.replace(/\u001d/g, ' '));
 const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -14,7 +14,8 @@ const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', mi
  * The drug name opens that drug's scans (onShowScans).
  */
 export default function MedicationTable({ totals, onShowScans, isFiltered }) {
-  const rows = totals.map((t) => ({ ...t, name: t.drugName || '', units: totalUnitsText(t) }));
+  // Plain values only: the table can render any field, and units is an object.
+  const rows = totals.map(({ units, ...t }) => ({ ...t, name: t.drugName || '', quantity: totalQuantityText({ ...t, units }), packSize: packSizeText({ ...t, units }) }));
   const { sortedData, sortConfig } = useTableSortableState({
     data: rows,
     defaultSort: [{ sortKey: 'lastScanned', direction: 'descending' }],
@@ -39,13 +40,12 @@ export default function MedicationTable({ totals, onShowScans, isFiltered }) {
             tooltip="Show this drug's scans"
             onClick={() => onShowScans(t)}
           />
-          {t.mixedUnits && <Text type="supporting" color="secondary">Mixed pack sizes</Text>}
         </VStack>
       ),
     },
     { key: 'ndc', header: 'NDC', sortable: true, renderCell: (t) => <Text type="supporting" hasTabularNumbers>{ndcText(t)}</Text> },
-    { key: 'qty', header: 'Packages', sortable: true, align: 'end', renderCell: (t) => <Text type="body" weight="semibold" hasTabularNumbers>{t.qty}</Text> },
-    { key: 'units', header: 'Total units', renderCell: (t) => <Text type="supporting">{t.units || '—'}</Text> },
+    { key: 'qty', header: 'Quantity', sortable: true, align: 'end', renderCell: (t) => <Text type="body" weight="semibold" hasTabularNumbers>{t.quantity}</Text> },
+    { key: 'packSize', header: 'Pack size', renderCell: (t) => <Text type="supporting" color="secondary">{t.packSize || '—'}</Text> },
     { key: 'lastScanned', header: 'Last scanned', sortable: true, align: 'end', renderCell: (t) => <Text type="supporting" hasTabularNumbers>{time(t.lastScanned)}</Text> },
   ];
 

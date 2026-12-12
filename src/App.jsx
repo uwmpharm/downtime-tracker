@@ -36,6 +36,7 @@ import MedicationTable from './components/MedicationTable.jsx';
 import UpdateBanner from './components/UpdateBanner.jsx';
 import CampusBadge from './components/CampusBadge.jsx';
 import { campusColor, campusName } from './lib/campuses.js';
+import { quantityText } from './lib/units.js';
 
 const today = () => new Date().toISOString().split('T')[0];
 
@@ -52,7 +53,7 @@ function connectionStatus({ connected, enabled, online }) {
   return ['warning', 'Local mode: the FDA lookup service can’t be reached. Checking every minute'];
 }
 
-const recordedText = (s) => `Recorded: ${s.drugName || `NDC ${s.ndc}`} · Qty ${s.qty} · From ${s.pulledFrom} · ${campusName(s.pharmacy)}`;
+const recordedText = (s) => `Recorded: ${s.drugName || `NDC ${s.ndc}`} · ${quantityText(s.qty, s.units)} · From ${s.pulledFrom} · ${campusName(s.pharmacy)}`;
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
 const FEEDBACK_ICON = {
@@ -140,7 +141,7 @@ export default function App() {
     const last = scans[0];
     if (!last) return;
     removeScan(last.id);
-    tell({ kind: 'undo', text: `Undone: ${last.drugName || last.barcode} (Qty: ${last.qty})` });
+    tell({ kind: 'undo', text: `Undone: ${last.drugName || last.barcode} (${quantityText(last.qty, last.units)})` });
   };
 
   const exportCsv = () => {
@@ -165,7 +166,7 @@ export default function App() {
 
   const confirmDelete = (scan) => confirm.show({
     title: 'Delete scan?',
-    description: `${scan.drugName || `NDC ${scan.ndc}`}, quantity ${scan.qty}. This can’t be undone.`,
+    description: `${scan.drugName || `NDC ${scan.ndc}`}, ${quantityText(scan.qty, scan.units)}. This can’t be undone.`,
     actionLabel: 'Delete',
     onAction: () => { removeScan(scan.id); confirm.hide(); },
   });

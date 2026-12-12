@@ -9,7 +9,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Trash2, TriangleAlert } from 'lucide-react';
-import { formatUnits } from '../lib/units.js';
+import { perPackageText, quantityText, pluralize } from '../lib/units.js';
 import CampusBadge from './CampusBadge.jsx';
 
 const LOOKUP = {
@@ -27,7 +27,8 @@ export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFrom
   const info = scan.info || {};
   const time = new Date(scan.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const ids = [`NDC ${scan.ndc}`, scan.lot && `Lot ${scan.lot}`, scan.expiry && `Exp ${scan.expiry}`, scan.serial && `SN ${scan.serial}`].filter(Boolean).join(' · ');
-  const details = [info.strength, info.form, scan.units && `${formatUnits(scan.units)} per package`].filter(Boolean).join(' · ');
+  const details = [info.strength, info.form, perPackageText(scan.units)].filter(Boolean).join(' · ');
+  const unitWord = (scan.qty === 1 ? scan.units?.unit : scan.units?.unit && pluralize(scan.units.unit)) || (scan.qty === 1 ? 'unit' : 'units');
   const [dot, lookupText] = LOOKUP[scan.lookup] || [];
 
   return (
@@ -68,7 +69,7 @@ export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFrom
       endContent={
         <HStack gap={1} vAlign="center">
           <TextInput
-            label="Quantity for this scan"
+            label={`Quantity for this scan, in ${scan.units ? pluralize(scan.units.unit) : 'units'}`}
             isLabelHidden
             size="sm"
             inputMode="numeric"
@@ -76,6 +77,7 @@ export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFrom
             onChange={onQtyChange}
             width={56}
           />
+          <Text type="supporting" color="secondary" maxLines={1}>{unitWord}</Text>
           <Selector
             label="Pulled from for this scan"
             isLabelHidden
@@ -86,7 +88,7 @@ export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFrom
             width={84}
           />
           <Button
-            label={`Delete scan ${scan.drugName || scan.ndc}`}
+            label={`Delete scan ${scan.drugName || scan.ndc} (${quantityText(scan.qty, scan.units)})`}
             variant="ghost"
             size="sm"
             isIconOnly

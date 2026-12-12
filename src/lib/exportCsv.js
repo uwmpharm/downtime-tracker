@@ -1,7 +1,7 @@
 // CSV export: totals by NDC, then every scan.
 
 import { formatNdc11 } from './ndc.js';
-import { formatUnits } from './units.js';
+import { quantityText } from './units.js';
 
 /**
  * Quote a cell for CSV. Cells starting with = + - @ tab or CR are prefixed
@@ -18,7 +18,11 @@ const row = (cells) => cells.map(csvCell).join(',');
 const ndc11Text = (n) => (n ? formatNdc11(n) : '');
 const unitsPer = (u) => (u ? `${u.count} ${u.unit}${u.measure ? ` (${u.measure})` : ''}` : '');
 
-/** Group scans by NDC (serialized 2D barcodes differ per unit, so not by barcode). */
+/**
+ * Group scans by NDC (serialized 2D barcodes differ per unit, so not by barcode).
+ * qty is the total in single units (tablets, vials...). mixedUnits is set when
+ * scans of one NDC report different pack sizes.
+ */
 export function totalsByNdc(scans) {
   const totals = new Map();
   for (const scan of scans) {
@@ -37,27 +41,33 @@ export function totalsByNdc(scans) {
   return [...totals.values()];
 }
 
-/** "12 syringes (0.5 mL each)" for a total, or '' if units are unknown or mixed. */
-export function totalUnitsText(t) {
-  return t.units && !t.mixedUnits ? formatUnits(t.units, t.qty) : '';
+/** "45 tablets" for a total. */
+export function totalQuantityText(t) {
+  return quantityText(t.qty, t.units);
+}
+
+/** "30 per package", "varies" or '' when unknown. */
+export function packSizeText(t) {
+  if (t.mixedUnits) return 'Varies';
+  return t.units ? `${t.units.count} per package${t.units.measure ? ` (${t.units.measure} each)` : ''}` : '';
 }
 
 export function buildCsv(scans) {
-  const lines = [row(['NDC', 'NDC 11-digit', 'Drug Name', 'Packages', 'Units per Package', 'Total Units'])];
+  const lines = [row(['NDC', 'NDC 11-digit', 'Drug Name', 'Quantity', 'Unit', 'Units per Package'])];
   for (const t of totalsByNdc(scans)) {
-    lines.push(row([t.ndc11 ? t.ndc : t.barcode, ndc11Text(t.ndc11), t.drugName, t.qty, t.mixedUnits ? 'mixed' : unitsPer(t.units), totalUnitsText(t)]));
+    lines.push(row([t.ndc11 ? t.ndc : t.barcode, ndc11Text(t.ndc11), t.drugName, t.qty, t.units?.unit || '', t.mixedUnits ? 'varies' : unitsPer(t.units)]));
   }
   lines.push('', '', 'Detailed Scan History');
   lines.push(row([
-    'Timestamp', 'Pharmacy', 'Barcode', 'NDC', 'Drug Name', 'Quantity', 'Pulled From', 'NDC 11-digit', 'GTIN', 'Lot',
-    'Expiration', 'Serial', 'Generic Name', 'Strength', 'Dosage Form', 'Labeler', 'Units per Package', 'Total Units', 'Name Source',
+    'Timestamp', 'Pharmacy', 'Barcode', 'NDC', 'Drug Name', 'Quantity', 'Unit', 'Pulled From', 'NDC 11-digit', 'GTIN', 'Lot',
+    'Expiration', 'Serial', 'Generic Name', 'Strength', 'Dosage Form', 'Labeler', 'Units per Package', 'Name Source',
   ]));
   for (const s of [...scans].reverse()) {
     const info = s.info || {};
     lines.push(row([
-      s.timestamp, s.pharmacy, s.barcode.replace(/\u001d/g, ' '), s.ndc, s.drugName, s.qty, s.pulledFrom, ndc11Text(s.ndc11),
+      s.timestamp, s.pharmacy, s.barcode.replace(/\u001d/g, ' '), s.ndc, s.drugName, s.qty, s.units?.unit || '', s.pulledFrom, ndc11Text(s.ndc11),
       s.gtin, s.lot, s.expiry, s.serial, info.generic, info.strength, info.form, info.labeler,
-      unitsPer(s.units), s.units ? formatUnits(s.units, s.qty) : '', s.nameEdited ? 'typed' : s.lookup,
+      unitsPer(s.units), s.nameEdited ? 'typed' : s.lookup,
     ]));
   }
   return lines.join('\n') + '\n';

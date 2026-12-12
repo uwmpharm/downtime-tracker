@@ -87,7 +87,21 @@ export function formatUnits(units, multiplier = 1) {
   return `${n} ${label}${each}`;
 }
 
-function pluralize(word) {
+/**
+ * A quantity counted in single units: "1 tablet", "3 vials", "2 units" when
+ * the pack size isn't known yet.
+ */
+export function quantityText(qty, units) {
+  const unit = units?.unit || 'unit';
+  return `${qty} ${qty === 1 ? unit : pluralize(unit)}`;
+}
+
+/** "30 tablets per package", "25 vials (2 mL each) per package" */
+export function perPackageText(units) {
+  return units ? `${formatUnits(units)} per package` : '';
+}
+
+export function pluralize(word) {
   if (/(s|x|ch|sh)$/.test(word)) return `${word}es`;
   if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`;
   return `${word}s`;

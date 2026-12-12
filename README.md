@@ -10,7 +10,7 @@ Originally built as a Claude artifact ([source](https://claude.ai/public/artifac
 - Barcode scan entry with quantity and "pulled from" (SMS/WMS). Enter records a scan; Tab also records when the barcode field has text (for scanners that send Tab). "Pulled from" keeps its last value
 - NDC parsing from UPC-A, EAN-13, GS1 DataMatrix / GS1-128 (with lot, expiration and serial), hyphenated NDCs, and plain 10- or 11-digit NDCs, with check-digit validation
 - Drug names, strength, dosage form, labeler and pack size from the FDA NDC Directory, offline or online (see below)
-- Units per package and total units (for example "3 packages = 12 syringes (0.5 mL each)")
+- Quantities count single units (1 tablet, 1 vial), not packages. Each scan shows its unit and the pack size from the FDA ("100 tablets per package")
 - Two views of the scans: **Scans** (newest first, editable) and **By medication** (one row per NDC with packages, total units and last scanned, sortable by any column). Serialized DataMatrix scans of the same drug add up together
 - Search by drug name or NDC (with or without hyphens) across both views; clicking a drug in By medication shows its scans
 - Editable scan history, undo last scan, and per-scan delete
@@ -107,7 +107,7 @@ scripts/build-ndc-snapshot.mjs   builds the offline drug list
 worker/                   Cloudflare Worker relay for FDA lookups
 ```
 
-Saved scans carry a version number (`src/lib/scanStore.js`). When the scan format changes, add a step to `migrateScans` so data already on devices is upgraded.
+Saved scans carry a version number (`src/lib/scanStore.js`). Version 3 switched quantities from packages to single units; older saved scans and backups are converted when they load (2 bottles of 30 become 60 tablets). When the scan format changes, add a step to `migrateScans` so data already on devices is upgraded.
 
 ## FDA lookup relay
 

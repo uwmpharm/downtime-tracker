@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateScans, SCANS_VERSION } from '../src/lib/scanStore.js';
-import { csvCell, buildCsv, totalsByNdc, totalUnitsText } from '../src/lib/exportCsv.js';
+import { csvCell, buildCsv, totalsByNdc, totalQuantityText, packSizeText } from '../src/lib/exportCsv.js';
 import { buildBackup, mergeBackup } from '../src/lib/backup.js';
 
 const scan = (o = {}) => ({
@@ -10,7 +10,7 @@ const scan = (o = {}) => ({
   gtin: '', lot: '', expiry: '', serial: '', info: null, units: { count: 4, unit: 'syringe', measure: '0.5 mL' }, ...o,
 });
 
-test('v1 saved scans (bare array) migrate to v2', () => {
+test('v1 saved scans (bare array) migrate to the current version', () => {
   const out = migrateScans([{ id: 1.5, barcode: 'x', displayTime: '1:00', qty: 1 }]);
   assert.equal(out[0].id, '1.5');
   assert.equal('displayTime' in out[0], false);
@@ -18,6 +18,12 @@ test('v1 saved scans (bare array) migrate to v2', () => {
   assert.deepEqual(migrateScans({ version: SCANS_VERSION, scans: [scan()] }), [scan()]);
   assert.deepEqual(migrateScans({ version: 99, scans: [scan()] }), []);
   assert.deepEqual(migrateScans(null), []);
+});
+
+test('v2 counted packages; v3 converts them to single units', () => {
+  const out = migrateScans({ version: 2, scans: [scan({ qty: 2 }), scan({ id: 'b', qty: 3, units: null })] });
+  assert.equal(out[0].qty, 8, '2 cartons of 4 syringes = 8 syringes');
+  assert.equal(out[1].qty, 3, 'unknown pack size stays as is');
 });
 
 test('CSV cells are protected from spreadsheet formulas', () => {
@@ -32,20 +38,28 @@ test('totals group serialized scans by NDC and add up units', () => {
   const t = totalsByNdc([scan({ id: 'a', serial: '1' }), scan({ id: 'b', serial: '2', qty: 2 })]);
   assert.equal(t.length, 1);
   assert.equal(t[0].qty, 3);
-  assert.equal(totalUnitsText(t[0]), '12 syringes (0.5 mL each)');
+  assert.equal(totalQuantityText(t[0]), '3 syringes');
+  assert.equal(packSizeText(t[0]), '4 per package (0.5 mL each)');
 });
 
-test('mixed pack sizes are flagged, not summed', () => {
+test('different pack sizes of one NDC show as varies', () => {
   const t = totalsByNdc([scan(), scan({ id: 'b', units: { count: 10, unit: 'syringe', measure: '' } })]);
   assert.equal(t[0].mixedUnits, true);
-  assert.equal(totalUnitsText(t[0]), '');
+  assert.equal(packSizeText(t[0]), 'Varies');
+  assert.equal(totalQuantityText(t[0]), '2 syringes');
 });
 
-test('CSV has totals with units and detail rows', () => {
-  const csv = buildCsv([scan({ drugName: '=bad' })]);
-  assert.match(csv, /"0002-1433-80","00002-1433-80","'=bad","1","4 syringe \(0.5 mL\)","4 syringes \(0.5 mL each\)"/);
+test('quantity without a known pack size reads as units', () => {
+  const t = totalsByNdc([scan({ units: null, qty: 1 })]);
+  assert.equal(totalQuantityText(t[0]), '1 unit');
+});
+
+test('CSV has totals in units and detail rows', () => {
+  const csv = buildCsv([scan({ drugName: '=bad', qty: 2 })]);
+  assert.match(csv, /"NDC","NDC 11-digit","Drug Name","Quantity","Unit","Units per Package"/);
+  assert.match(csv, /"0002-1433-80","00002-1433-80","'=bad","2","syringe","4 syringe \(0.5 mL\)"/);
   assert.match(csv, /Detailed Scan History/);
-  assert.match(csv, /"Units per Package","Total Units","Name Source"/);
+  assert.match(csv, /"Drug Name","Quantity","Unit","Pulled From"/);
 });
 
 test('backup round-trips and merges without duplicates', () => {
