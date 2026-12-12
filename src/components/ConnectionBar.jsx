@@ -19,7 +19,7 @@ function formatDate(iso) {
 
 export default function ConnectionBar({ connectivity, settings, setSettings, offlineDb, savedCount }) {
   const { connected, online } = connectivity;
-  const { meta, status, error, refresh } = offlineDb;
+  const { meta, status, error, refresh, storage } = offlineDb;
 
   return (
     <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg p-3 mb-3 border ${connected ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
@@ -37,9 +37,14 @@ export default function ConnectionBar({ connectivity, settings, setSettings, off
         Look up drugs online (FDA)
       </label>
       <p className="text-sm text-gray-700">
-        Offline drug list: {meta ? `${meta.packages.toLocaleString()} packages, FDA data from ${formatDate(meta.exportDate || meta.generated)}` : 'not downloaded yet'}
+        Offline drug list: {meta ? `${meta.packages.toLocaleString()} packages, FDA data from ${formatDate(meta.exportDate || meta.generated)}, saved on this device` : 'not downloaded yet'}
         {status && <span className="ml-2 text-indigo-700">{status}</span>}
       </p>
+      {meta && !storage.persisted && (
+        <p className="text-sm text-amber-800 basis-full">
+          This browser may clear saved data if the disk runs low. Install the app (the install icon in the address bar) so the drug list and scans are kept.
+        </p>
+      )}
       <details className="text-sm text-gray-700 basis-full">
         <summary className="cursor-pointer w-fit">Settings</summary>
         <div className="mt-2 space-y-2">
@@ -56,6 +61,8 @@ export default function ConnectionBar({ connectivity, settings, setSettings, off
           <p className="text-xs text-gray-600">
             Saved FDA lookups on this device: {savedCount}
             {meta?.savedAt && ` · Drug list downloaded ${formatDate(meta.savedAt)}`}
+            {storage.usageMB != null && ` · Using ${storage.usageMB} MB`}
+            {' · Storage: '}{storage.persisted ? 'kept permanently' : 'may be cleared if the disk runs low'}
           </p>
           {error && <p className="text-xs text-red-700">Drug list: {error}</p>}
           <button

@@ -30,8 +30,9 @@ export const UPC_LISINOPRIL = '312345678906';
  */
 export async function mockNetwork(context, { snapshotProducts = [TRULICITY], fdaProducts = [TRULICITY, LISINOPRIL] } = {}) {
   const state = { blocked: false, calls: { health: 0, ndc: 0, meta: 0, snapshot: 0 } };
-  const gz = gzipSync(JSON.stringify(buildSnapshot({ results: snapshotProducts }, { exportDate: '2026-12-08' })));
-  const meta = { v: 1, exportDate: '2026-12-08', generated: '2026-12-08T10:00:00Z', packages: snapshotProducts.length, products: snapshotProducts.length, bytes: gz.length, sha256: createHash('sha256').update(gz).digest('hex') };
+  const snap = buildSnapshot({ results: snapshotProducts }, { exportDate: '2026-12-08' });
+  const gz = gzipSync(JSON.stringify(snap));
+  const meta = { v: snap.v, exportDate: '2026-12-08', generated: '2026-12-08T10:00:00Z', packages: snapshotProducts.length, products: snapshotProducts.length, bytes: gz.length, sha256: createHash('sha256').update(gz).digest('hex') };
 
   await context.route(`${RELAY}/**`, (route) => {
     if (state.blocked) return route.abort('connectionrefused');

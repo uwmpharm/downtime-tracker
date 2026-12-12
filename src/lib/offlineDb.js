@@ -2,7 +2,7 @@
 // to name scans with no network. Published weekly by a GitHub Action to the
 // repo's `ndc-data` branch.
 
-import { idbGet, idbSet, idbGetMany, idbPutAll, STORES } from './storage.js';
+import { idbGet, idbSet, idbGetMany, idbPutAll, idbClear, STORES } from './storage.js';
 import { snapshotToRows, rowsToEntry } from './snapshotFormat.js';
 
 export const SNAPSHOT_BASE =
@@ -42,6 +42,11 @@ export async function syncSnapshot({ onProgress = () => {} } = {}) {
   onProgress('Saving offline drug list…');
   const text = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   const { productRows, packageRows } = snapshotToRows(JSON.parse(text));
+  // A new list format can drop whole categories, so start clean on a format change.
+  if (current && current.v !== remote.v) {
+    await idbClear(STORES.products);
+    await idbClear(STORES.packages);
+  }
   // Written over the previous list rather than clearing it first: scans keep
   // resolving during the ~20 s save, and packages the FDA has since removed
   // (possibly still on the shelf) keep their names.

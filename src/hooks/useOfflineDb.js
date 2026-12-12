@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSnapshotMeta, syncSnapshot } from '../lib/offlineDb.js';
+import { requestPersistence, storageStatus } from '../lib/storage.js';
 
 const RECHECK_MS = 12 * 60 * 60 * 1000;
 
 /**
  * Keeps the offline drug list up to date: checks for a newer list when
- * connected (and twice a day while it stays connected).
+ * connected (and twice a day while it stays connected). The list stays in
+ * IndexedDB between visits, so it's there offline days or weeks later.
  */
 export function useOfflineDb({ connected }) {
   const [meta, setMeta] = useState(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [storage, setStorage] = useState({ persisted: false, usageMB: null });
   const busy = useRef(false);
 
-  useEffect(() => { getSnapshotMeta().then(setMeta); }, []);
+  const updateStorage = useCallback(async () => {
+    await requestPersistence();
+    setStorage(await storageStatus());
+  }, []);
+
+  useEffect(() => {
+    getSnapshotMeta().then(setMeta);
+    updateStorage();
+  }, [updateStorage]);
 
   const refresh = useCallback(async () => {
     if (busy.current) return;
@@ -27,8 +38,9 @@ export function useOfflineDb({ connected }) {
     } finally {
       setStatus('');
       busy.current = false;
+      updateStorage();
     }
-  }, []);
+  }, [updateStorage]);
 
   useEffect(() => {
     if (!connected) return undefined;
@@ -37,5 +49,5 @@ export function useOfflineDb({ connected }) {
     return () => clearInterval(timer);
   }, [connected, refresh]);
 
-  return { meta, status, error, refresh };
+  return { meta, status, error, refresh, storage };
 }

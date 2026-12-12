@@ -142,4 +142,24 @@ test.describe('offline app', () => {
     await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Tracker' })).toBeVisible();
     await expect(history(page).getByRole('listitem')).toHaveCount(1);
   });
+
+  test('a week later with no network, the saved drug list still names scans', async ({ context }) => {
+    const net = await mockNetwork(context);
+    const first = await context.newPage();
+    await first.goto('/');
+    await first.evaluate(() => navigator.serviceWorker.ready);
+    await expect(first.getByText(/Offline drug list: 1 packages/)).toBeVisible();
+    await first.close();
+
+    // A week later, offline: open the app fresh.
+    await context.setOffline(true);
+    const later = await context.newPage();
+    await later.clock.install({ time: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) });
+    await later.goto('/');
+    await expect(later.getByRole('status')).toContainText('Local mode: offline');
+    await expect(later.getByText(/Offline drug list: 1 packages/)).toBeVisible();
+    await scan(later, UPC_TRULICITY);
+    await expect(history(later).getByRole('textbox', { name: 'Drug name' })).toHaveValue('Trulicity');
+    expect(net.calls.snapshot).toBe(1); // downloaded once, never again
+  });
 });

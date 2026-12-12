@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Trash2, Package, AlertCircle, Undo, Save, Upload } from 'lucide-react';
 import { parseBarcode, displayNdc } from './lib/ndc.js';
-import { loadJson, saveJson, requestPersistence } from './lib/storage.js';
+import { loadJson, saveJson } from './lib/storage.js';
 import { buildCsv, totalsByNdc, downloadFile } from './lib/exportCsv.js';
 import { buildBackup } from './lib/backup.js';
 import { useScans } from './hooks/useScans.js';
@@ -38,8 +38,6 @@ export default function App() {
   const lookup = useDrugLookup({ scans, updateScan, connected: connectivity.connected, apiKey: settings.apiKey, setReachable: connectivity.setReachable });
   const offlineDb = useOfflineDb({ connected: connectivity.connected });
   const totals = useMemo(() => totalsByNdc(scans), [scans]);
-
-  useEffect(() => { requestPersistence(); }, []);
 
   // Warn before closing the tab with scans that haven't been exported.
   useEffect(() => {

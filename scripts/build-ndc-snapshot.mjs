@@ -31,6 +31,7 @@ const meta = {
   exportDate,
   products: snapshot.products.length,
   packages: snapshot.packages.length,
+  excluded: snapshot.excluded,
   bytes: gz.length,
   sha256: createHash('sha256').update(gz).digest('hex'),
 };

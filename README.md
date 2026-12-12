@@ -19,7 +19,9 @@ Originally built as a Claude artifact ([source](https://claude.ai/public/artifac
 
 ## Offline and connected modes
 
-**Offline drug list.** A GitHub Action (`.github/workflows/ndc-snapshot.yml`) downloads the FDA NDC Directory every Monday, compacts it (about 250,000 packages) and publishes it to this repo's `ndc-data` branch. The app downloads it whenever it's connected and stores it on the device, so drugs are named with no network from the first scan.
+**Offline drug list.** A GitHub Action (`.github/workflows/ndc-snapshot.yml`) downloads the FDA NDC Directory every Monday, compacts it and publishes it to this repo's `ndc-data` branch. The FDA directory only lists active products; the list also leaves out what a pharmacy never scans: unfinished products (bulk ingredients, material for further manufacturing), export-only products and sample packages (see `excludeReason` in `src/lib/snapshotFormat.js`). The app downloads it whenever it's connected and stores it on the device, so drugs are named with no network from the first scan.
+
+**The list stays on the device** (IndexedDB) until a newer one replaces it, so it works offline days or weeks after the last download. The app asks the browser to keep its data permanently; Chrome and Edge agree for installed apps, so install it from the address bar on each pharmacy computer. Settings shows whether storage is permanent. Clearing browsing data, or a private window, removes it.
 
 **Local mode** needs no internet. Once the app has been opened once, it's installed as an offline web app. Scans, settings, the offline drug list and saved FDA results are stored on the device, so a reload or closed tab doesn't lose them.
 

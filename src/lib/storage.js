@@ -73,6 +73,13 @@ export async function idbPutAll(store, entries, chunkSize = 5000) {
   }
 }
 
+export async function idbClear(store) {
+  const db = await openDb();
+  const t = db.transaction(store, 'readwrite');
+  t.objectStore(store).clear();
+  return done(t);
+}
+
 /** Load a Map saved with saveMap, or an empty Map. */
 export async function loadMap(key) {
   try {
@@ -110,13 +117,30 @@ export function saveJson(key, value) {
   }
 }
 
-/** Ask the browser not to evict our data under storage pressure. */
+/**
+ * Ask the browser to keep our data permanently instead of clearing it when
+ * the disk runs low. Chrome and Edge decide without asking the person:
+ * they say yes for installed apps and sites people use often or bookmark.
+ * Returns true if storage is (now) permanent.
+ */
 export async function requestPersistence() {
   try {
-    if (navigator.storage?.persist && !(await navigator.storage.persisted())) {
-      await navigator.storage.persist();
-    }
+    if (!navigator.storage?.persist) return false;
+    return (await navigator.storage.persisted()) || (await navigator.storage.persist());
   } catch {
-    // Not supported or denied: data is still stored, just evictable.
+    return false; // data is still stored, just clearable under storage pressure
+  }
+}
+
+/** { persisted, usageMB } for the settings panel. */
+export async function storageStatus() {
+  try {
+    const [persisted, estimate] = await Promise.all([
+      navigator.storage?.persisted?.() ?? false,
+      navigator.storage?.estimate?.() ?? {},
+    ]);
+    return { persisted, usageMB: estimate.usage ? Math.round(estimate.usage / 1e6) : null };
+  } catch {
+    return { persisted: false, usageMB: null };
   }
 }
