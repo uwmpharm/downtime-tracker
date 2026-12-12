@@ -1,5 +1,22 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Trash2, Package, AlertCircle, Undo, Save, Upload } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Layout, LayoutHeader, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
+import { VStack } from '@astryxdesign/core/VStack';
+import { HStack } from '@astryxdesign/core/HStack';
+import { StackItem } from '@astryxdesign/core/Stack';
+import { Section } from '@astryxdesign/core/Section';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Text } from '@astryxdesign/core/Text';
+import { Button } from '@astryxdesign/core/Button';
+import { MoreMenu } from '@astryxdesign/core/MoreMenu';
+import { Banner } from '@astryxdesign/core/Banner';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { List } from '@astryxdesign/core/List';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { useImperativeAlertDialog } from '@astryxdesign/core/AlertDialog';
+import { useAnnounce, useMediaQuery } from '@astryxdesign/core/hooks';
+import { CircleCheck, TriangleAlert, Undo2, Download, Info } from 'lucide-react';
 import { parseBarcode, displayNdc } from './lib/ndc.js';
 import { loadJson, saveJson } from './lib/storage.js';
 import { buildCsv, totalsByNdc, downloadFile } from './lib/exportCsv.js';
@@ -8,14 +25,11 @@ import { useScans } from './hooks/useScans.js';
 import { useConnectivity } from './hooks/useConnectivity.js';
 import { useDrugLookup, applyEntry } from './hooks/useDrugLookup.js';
 import { useOfflineDb } from './hooks/useOfflineDb.js';
-import ConnectionBar from './components/ConnectionBar.jsx';
 import ScanForm from './components/ScanForm.jsx';
 import ScanItem from './components/ScanItem.jsx';
-import { SummaryList, Stats } from './components/Summary.jsx';
-import ConfirmDialog from './components/ConfirmDialog.jsx';
+import SidePanel, { formatDate } from './components/SidePanel.jsx';
 import UpdateBanner from './components/UpdateBanner.jsx';
 
-const btn = 'flex items-center gap-2 px-4 py-2 rounded-lg transition-colors disabled:cursor-not-allowed';
 const today = () => new Date().toISOString().split('T')[0];
 
 function usePersistentState(key, initial) {
@@ -24,13 +38,32 @@ function usePersistentState(key, initial) {
   return [value, setValue];
 }
 
+function connectionStatus({ connected, enabled, online }) {
+  if (connected) return ['success', 'Connected: unknown NDCs are looked up from the FDA'];
+  if (!enabled) return ['neutral', 'Local mode: online lookups are off'];
+  if (!online) return ['warning', 'Local mode: offline. Lookups run when the connection returns'];
+  return ['warning', 'Local mode: the FDA lookup service can’t be reached. Checking every minute'];
+}
+
+const recordedText = (s) => `Recorded: ${s.drugName || `NDC ${s.ndc}`} - Qty: ${s.qty} - From: ${s.pulledFrom} - Location: ${s.pharmacy}`;
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+const FEEDBACK_ICON = {
+  ok: [CircleCheck, 'success'],
+  undo: [Undo2, 'secondary'],
+  info: [Info, 'info'],
+  error: [TriangleAlert, 'error'],
+};
+
 export default function App() {
   const [settings, setSettings] = usePersistentState('dt.settings', { connected: true, apiKey: '' });
   const [pharmacy, setPharmacy] = usePersistentState('dt.pharmacy', 'Harborview');
   const [pulledFrom, setPulledFrom] = usePersistentState('dt.pulledFrom', 'SMS');
   const [feedback, setFeedback] = useState(null);
-  const [dialog, setDialog] = useState(null); // { type: 'delete', scan } | { type: 'clear' } | { type: 'exported' }
-  const restoreInputRef = useRef(null);
+  const [showNextSteps, setShowNextSteps] = useState(false);
+  const confirm = useImperativeAlertDialog();
+  const announce = useAnnounce();
+  const isNarrow = useMediaQuery('(max-width: 1024px)');
 
   const { scans, addScan, updateScan, removeScan, clearAll, restore, markExported, unexported, newSinceExport } = useScans();
   const hasPending = scans.some((s) => s.lookup === 'pending');
@@ -46,6 +79,11 @@ export default function App() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [unexported]);
+
+  const tell = (next) => {
+    setFeedback(next);
+    announce(next.text);
+  };
 
   const handleScan = ({ barcode, qty }) => {
     const parsed = parseBarcode(barcode);
@@ -76,182 +114,188 @@ export default function App() {
 
     addScan(scan);
     if (scan.lookup === 'looking') lookup.enqueue([scan]);
-    setFeedback({
-      kind: 'ok',
-      text: `Recorded: ${scan.drugName || `NDC ${scan.ndc}`} - Qty: ${qty} - From: ${pulledFrom} - Location: ${pharmacy}`,
-      warnings: scan.warnings,
-    });
+    tell({ kind: 'ok', scanId: scan.id, text: recordedText(scan), warnings: scan.warnings });
   };
 
   const undoLast = () => {
     const last = scans[0];
     if (!last) return;
     removeScan(last.id);
-    setFeedback({ kind: 'undo', text: `Undone: ${last.drugName || last.barcode} (Qty: ${last.qty})` });
+    tell({ kind: 'undo', text: `Undone: ${last.drugName || last.barcode} (Qty: ${last.qty})` });
   };
 
   const exportCsv = () => {
     downloadFile(`pharmacy_downtime_${pharmacy}_${today()}.csv`, buildCsv(scans), 'text/csv');
     markExported();
-    setDialog({ type: 'exported' });
+    setShowNextSteps(true);
   };
 
-  const downloadBackup = () => {
+  const saveBackup = () => {
     downloadFile(`downtime_backup_${pharmacy}_${today()}.json`, buildBackup({ scans, pharmacy }), 'application/json');
-    setFeedback({ kind: 'info', text: `Backup saved with ${scans.length} scans. Use Restore Backup on another computer to continue there.` });
+    tell({ kind: 'info', text: `Backup saved with ${scans.length} scans. Use Restore Backup on another computer to continue there.` });
   };
 
-  const onRestoreFile = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
+  const restoreBackup = async (file) => {
     try {
       const { added } = restore(await file.text());
-      setFeedback({ kind: 'info', text: `Restored ${added} scan${added === 1 ? '' : 's'} from the backup.` });
+      tell({ kind: 'info', text: `Restored ${added} scan${added === 1 ? '' : 's'} from the backup.` });
     } catch (err) {
-      setFeedback({ kind: 'error', text: err.message });
+      tell({ kind: 'error', text: err.message });
     }
   };
 
-  const feedbackStyle = {
-    ok: 'bg-green-50 border-green-500 text-green-800',
-    undo: 'bg-orange-50 border-orange-500 text-orange-800',
-    info: 'bg-blue-50 border-blue-500 text-blue-800',
-    error: 'bg-red-50 border-red-500 text-red-800',
-  };
+  const confirmDelete = (scan) => confirm.show({
+    title: 'Delete scan?',
+    description: `${scan.drugName || `NDC ${scan.ndc}`}, quantity ${scan.qty}. This can’t be undone.`,
+    actionLabel: 'Delete',
+    onAction: () => { removeScan(scan.id); confirm.hide(); },
+  });
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-      <div className="max-w-6xl mx-auto">
+  const confirmClearAll = () => confirm.show({
+    title: 'Clear all data?',
+    description: `This deletes all ${scans.length} scans from this computer and can’t be undone.${unexported ? ' Some scans haven’t been exported.' : ''}`,
+    actionLabel: 'Clear All',
+    onAction: () => { clearAll(); setFeedback(null); confirm.hide(); },
+  });
+
+  const [dot, statusText] = connectionStatus({ connected: connectivity.connected, enabled: settings.connected, online: connectivity.online });
+  const { meta } = offlineDb;
+  const [feedbackIcon, feedbackColor] = feedback ? FEEDBACK_ICON[feedback.kind] : [];
+  // A "Recorded" line follows its scan, so the name appears once the lookup finds it.
+  const feedbackScan = feedback?.scanId && scans.find((x) => x.id === feedback.scanId);
+  const feedbackText = feedbackScan ? recordedText(feedbackScan) : feedback?.text;
+
+  const panel = (level) => (
+    <SidePanel
+      level={level}
+      scans={scans}
+      totals={totals}
+      settings={settings}
+      setSettings={setSettings}
+      connected={connectivity.connected}
+      offlineDb={offlineDb}
+      savedCount={lookup.savedCount}
+      onSaveBackup={saveBackup}
+      onRestoreBackup={restoreBackup}
+    />
+  );
+
+  const header = (
+    <LayoutHeader hasDivider padding={4}>
+      <HStack gap={4} vAlign="center" wrap="wrap">
+        <StackItem size="fill">
+          <VStack gap={1}>
+            <Heading level={1}>Pharmacy Downtime Tracker</Heading>
+            <HStack gap={1.5} vAlign="center">
+              <StatusDot variant={dot} label={statusText} />
+              <Text type="supporting" color="secondary">
+                {statusText}
+                {meta && ` · Offline list: ${plural(meta.packages, 'package')} (FDA ${formatDate(meta.exportDate || meta.generated)})`}
+                {offlineDb.status && ` · ${offlineDb.status}`}
+              </Text>
+            </HStack>
+          </VStack>
+        </StackItem>
+        <HStack gap={2} vAlign="center">
+          <Button label="Undo Last" variant="ghost" icon={<Icon icon={Undo2} />} onClick={undoLast} isDisabled={!scans.length} disabledMessage="No scans yet" />
+          <Button label="Export" variant="primary" icon={<Icon icon={Download} />} onClick={exportCsv} isDisabled={!scans.length} disabledMessage="No scans to export" />
+          <MoreMenu
+            label="More actions"
+            alignment="end"
+            items={[{ label: 'Clear All', variant: 'destructive', onClick: confirmClearAll, isDisabled: !scans.length }]}
+          />
+        </HStack>
+      </HStack>
+    </LayoutHeader>
+  );
+
+  const content = (
+    <LayoutContent role="main">
+      <VStack gap={4}>
         <UpdateBanner />
+        {unexported && (
+          <Banner
+            status="warning"
+            title={`${newSinceExport > 0 ? `${newSinceExport} scan${newSinceExport === 1 ? '' : 's'} not exported yet.` : 'Changes since the last export haven’t been exported.'} Export before closing the tab or clearing the data.`}
+            endContent={<Button label="Export now" size="sm" onClick={exportCsv} />}
+          />
+        )}
 
-        <header className="bg-white rounded-lg shadow-lg p-6 mb-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-            <div className="flex items-center gap-3">
-              <Package className="w-8 h-8 text-indigo-600" aria-hidden="true" />
-              <h1 className="text-3xl font-bold text-gray-800">Pharmacy Downtime Tracker</h1>
-            </div>
-            <div className="flex gap-2 flex-wrap items-center">
-              <button type="button" onClick={undoLast} disabled={!scans.length} className={`${btn} bg-orange-600 text-white hover:bg-orange-700 disabled:bg-gray-300`}>
-                <Undo className="w-4 h-4" aria-hidden="true" /> Undo Last
-              </button>
-              <button type="button" onClick={exportCsv} disabled={!scans.length} className={`${btn} bg-green-600 text-white hover:bg-green-700 disabled:bg-gray-300`}>
-                <Download className="w-4 h-4" aria-hidden="true" /> Export
-              </button>
-              <button type="button" onClick={downloadBackup} disabled={!scans.length} className={`${btn} bg-white text-gray-800 border border-gray-300 hover:bg-gray-50 disabled:text-gray-400`}>
-                <Save className="w-4 h-4" aria-hidden="true" /> Save Backup
-              </button>
-              <button type="button" onClick={() => restoreInputRef.current?.click()} className={`${btn} bg-white text-gray-800 border border-gray-300 hover:bg-gray-50`}>
-                <Upload className="w-4 h-4" aria-hidden="true" /> Restore Backup
-              </button>
-              <input ref={restoreInputRef} type="file" accept=".json,application/json" onChange={onRestoreFile} className="hidden" aria-hidden="true" tabIndex={-1} />
-              <button type="button" onClick={() => setDialog({ type: 'clear' })} disabled={!scans.length} className={`${btn} bg-white text-red-700 border border-red-300 hover:bg-red-50 disabled:text-gray-400 disabled:border-gray-200`}>
-                <Trash2 className="w-4 h-4" aria-hidden="true" /> Clear All
-              </button>
-            </div>
-          </div>
-
-          {unexported && (
-            <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              {newSinceExport > 0
-                ? `${newSinceExport} scan${newSinceExport === 1 ? '' : 's'} not exported yet.`
-                : 'Changes since the last export haven’t been exported.'}{' '}
-              Export before you close the tab or clear the data.
-            </p>
-          )}
-
-          <ConnectionBar connectivity={connectivity} settings={settings} setSettings={setSettings} offlineDb={offlineDb} savedCount={lookup.savedCount} />
-
-          <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3">
-            <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0" aria-hidden="true" />
-            <div className="text-sm text-amber-800">
-              <p className="font-semibold mb-1">During PIMS downtime:</p>
-              <p>1. Use PIMS-configured scanner to capture medication barcodes</p>
-              <p>2. Drug names come from the offline drug list, or from the FDA in connected mode</p>
-              <p>3. Export captured data and email to Don Bomgaars with your campus (HMC, ML, or NW)</p>
-            </div>
-          </div>
-        </header>
-
-        <section className="bg-white rounded-lg shadow-lg p-6 mb-6" aria-label="Record a scan">
-          <ScanForm pharmacy={pharmacy} setPharmacy={setPharmacy} pulledFrom={pulledFrom} setPulledFrom={setPulledFrom} onScan={handleScan} />
-          {/* Always present so screen readers announce each result. */}
-          <div aria-live="polite" className="mt-4">
+        <Section>
+          <VStack gap={3}>
+            <Heading level={2}>Record a scan</Heading>
+            <ScanForm pharmacy={pharmacy} setPharmacy={setPharmacy} pulledFrom={pulledFrom} setPulledFrom={setPulledFrom} onScan={handleScan} />
             {feedback && (
-              <div className={`p-4 border-2 rounded-lg ${feedbackStyle[feedback.kind]}`}>
-                <p className="font-semibold">{feedback.kind === 'ok' ? '✓ ' : ''}{feedback.text}</p>
-                {feedback.warnings?.length > 0 && <p className="text-amber-800 text-sm mt-1">⚠ {feedback.warnings.join(' · ')}</p>}
-              </div>
+              <VStack gap={0.5}>
+                <HStack gap={1.5} vAlign="center">
+                  <Icon icon={feedbackIcon} size="sm" color={feedbackColor} />
+                  <Text type="body" weight="medium">{feedbackText}</Text>
+                </HStack>
+                {feedback.warnings?.length > 0 && (
+                  <HStack gap={1.5} vAlign="center">
+                    <Icon icon={TriangleAlert} size="sm" color="warning" />
+                    <Text type="supporting">{feedback.warnings.join(' · ')}</Text>
+                  </HStack>
+                )}
+              </VStack>
             )}
-          </div>
-        </section>
+          </VStack>
+        </Section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <SummaryList totals={totals} />
-          <section className="bg-white rounded-lg shadow-lg p-6" aria-labelledby="history-title">
-            <h2 id="history-title" className="text-xl font-bold text-gray-800 mb-4">Scan History</h2>
+        <Section>
+          <VStack gap={2}>
+            <Heading level={2}>Scan history</Heading>
             {scans.length === 0 ? (
-              <p className="text-gray-500 text-center py-8">No scans recorded yet</p>
+              <EmptyState title="No scans recorded yet" description="Scan a barcode above to start." headingLevel={3} />
             ) : (
-              <ul className="space-y-2 max-h-96 overflow-y-auto">
-                {scans.map((scan, i) => (
+              <List hasDividers density="compact" edge="flush">
+                {scans.map((scan) => (
                   <ScanItem
                     key={scan.id}
                     scan={scan}
-                    isLatest={i === 0}
                     onNameChange={(v) => updateScan(scan.id, { drugName: v, nameEdited: true }, { user: true })}
                     onQtyChange={(v) => { const q = parseInt(v, 10); if (q > 0) updateScan(scan.id, { qty: q }, { user: true }); }}
                     onPulledFromChange={(v) => updateScan(scan.id, { pulledFrom: v }, { user: true })}
-                    onDelete={() => setDialog({ type: 'delete', scan })}
+                    onDelete={() => confirmDelete(scan)}
                     onRetry={() => lookup.retry(scan)}
                   />
                 ))}
-              </ul>
+              </List>
             )}
-          </section>
-        </div>
+          </VStack>
+        </Section>
 
-        <Stats scans={scans} totals={totals} />
-      </div>
+        {/* Narrow screens: the panel follows the main column instead of squeezing beside it. */}
+        {isNarrow && <Section>{panel(2)}</Section>}
+      </VStack>
+      {confirm.element}
+      <Dialog isOpen={showNextSteps} onOpenChange={setShowNextSteps} width={440}>
+        <VStack gap={4}>
+          <DialogHeader title="Next steps" onOpenChange={setShowNextSteps} />
+          <VStack gap={2}>
+            <Text type="body">Once the CSV file is downloaded, email a copy to Don Bomgaars.</Text>
+            <Text type="body">Include your campus in the email: HMC (Harborview Medical Center), ML (Montlake) or NW (Northwest).</Text>
+          </VStack>
+          <HStack hAlign="end">
+            <Button label="Got it" variant="primary" onClick={() => setShowNextSteps(false)} />
+          </HStack>
+        </VStack>
+      </Dialog>
+    </LayoutContent>
+  );
 
-      <ConfirmDialog
-        open={dialog?.type === 'delete'}
-        title="Delete scan?"
-        confirmLabel="Delete"
-        destructive
-        onClose={(ok) => { if (ok && dialog?.scan) removeScan(dialog.scan.id); setDialog(null); }}
-      >
-        {dialog?.scan && (
-          <p>
-            {dialog.scan.drugName && <>{dialog.scan.drugName}<br /></>}
-            <span className="font-mono text-sm">{dialog.scan.barcode}</span> (Qty: {dialog.scan.qty})
-          </p>
-        )}
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        open={dialog?.type === 'clear'}
-        title="Clear all data?"
-        confirmLabel="Clear All"
-        destructive
-        onClose={(ok) => { if (ok) { clearAll(); setFeedback(null); } setDialog(null); }}
-      >
-        <p>This deletes all {scans.length} scans from this computer and can&rsquo;t be undone.</p>
-        {unexported && <p className="mt-2 font-semibold text-red-700">Some scans haven&rsquo;t been exported.</p>}
-      </ConfirmDialog>
-
-      <ConfirmDialog open={dialog?.type === 'exported'} title="Next steps" confirmLabel="Got it" cancelLabel={null} onClose={() => setDialog(null)}>
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <p className="mb-2">Once the CSV file is downloaded, email a copy to:</p>
-          <p className="font-semibold mb-2">Don Bomgaars</p>
-          <p>Please include your campus location in the email:</p>
-          <ul className="list-disc list-inside mt-2">
-            <li>HMC (Harborview Medical Center)</li>
-            <li>ML (Montlake)</li>
-            <li>NW (Northwest)</li>
-          </ul>
-        </div>
-      </ConfirmDialog>
-    </div>
+  return (
+    <Layout
+      height="fill"
+      contentWidth={1280}
+      defaultHasDividers
+      header={header}
+      content={content}
+      end={isNarrow ? undefined : (
+        <LayoutPanel width={340} padding={4} hasDivider label="Summary and settings" role="complementary">
+          {panel(2)}
+        </LayoutPanel>
+      )}
+    />
   );
 }

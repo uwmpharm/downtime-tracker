@@ -1,81 +1,98 @@
 import React from 'react';
-import { Trash2 } from 'lucide-react';
+import { ListItem } from '@astryxdesign/core/List';
+import { VStack } from '@astryxdesign/core/VStack';
+import { HStack } from '@astryxdesign/core/HStack';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { Selector } from '@astryxdesign/core/Selector';
+import { Button } from '@astryxdesign/core/Button';
+import { Icon } from '@astryxdesign/core/Icon';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Trash2, TriangleAlert } from 'lucide-react';
 import { formatUnits } from '../lib/units.js';
 
-const LOOKUP_LABEL = {
-  looking: 'Looking up…',
-  pending: 'FDA lookup waiting for connection',
-  local: 'From offline drug list',
-  fda: 'From FDA NDC Directory',
-  product: 'Product found; this package size isn’t listed',
-  notfound: 'Not found in FDA NDC Directory',
+const LOOKUP = {
+  looking: ['neutral', 'Looking up…'],
+  pending: ['warning', 'FDA lookup waiting for connection'],
+  local: ['success', 'From offline drug list'],
+  fda: ['success', 'From FDA NDC Directory'],
+  product: ['warning', 'Product found; this package size isn’t listed'],
+  notfound: ['neutral', 'Not found in FDA NDC Directory'],
+  error: ['error', 'FDA lookup failed'],
 };
 
-export default function ScanItem({ scan, isLatest, onNameChange, onQtyChange, onPulledFromChange, onDelete, onRetry }) {
-  const nameId = `name-${scan.id}`;
+/** One scan in the history: editable name, quantity and source, plus details. */
+export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFromChange, onDelete, onRetry }) {
   const info = scan.info || {};
-  const time = new Date(scan.timestamp).toLocaleTimeString();
-  const details = [info.strength, info.form, info.labeler].filter(Boolean).join(' • ');
-  const dscsa = [scan.lot && `Lot ${scan.lot}`, scan.expiry && `Exp ${scan.expiry}`, scan.serial && `SN ${scan.serial}`].filter(Boolean).join(' • ');
+  const time = new Date(scan.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const ids = [`NDC ${scan.ndc}`, scan.lot && `Lot ${scan.lot}`, scan.expiry && `Exp ${scan.expiry}`, scan.serial && `SN ${scan.serial}`].filter(Boolean).join(' · ');
+  const details = [info.strength, info.form, scan.units && `${formatUnits(scan.units)} per package`].filter(Boolean).join(' · ');
+  const [dot, lookupText] = LOOKUP[scan.lookup] || [];
 
   return (
-    <li className={`p-3 rounded-lg border-l-4 ${isLatest ? 'bg-indigo-50 border-indigo-500' : 'bg-gray-50 border-gray-300'}`}>
-      <div className="flex justify-between items-start gap-2">
-        <div className="flex-1 min-w-0">
-          <label htmlFor={nameId} className="sr-only">Drug name</label>
-          <input
-            id={nameId}
-            type="text"
-            value={scan.drugName}
-            onChange={(e) => onNameChange(e.target.value)}
-            placeholder="Enter drug name..."
-            className="w-full font-semibold text-gray-800 px-2 py-1 border border-gray-300 rounded focus:border-indigo-500 focus:ring focus:ring-indigo-200"
-          />
-          <p className="font-mono text-xs text-gray-600 mt-1">NDC: {scan.ndc}</p>
-          <p className="font-mono text-xs text-gray-500 break-all">Barcode: {scan.barcode.replace(/\u001d/g, ' ')}</p>
-          {dscsa && <p className="font-mono text-xs text-gray-500">{dscsa}</p>}
-          {details && <p className="text-xs text-gray-600 mt-1">{details}</p>}
-          {scan.units && <p className="text-xs text-gray-600">{formatUnits(scan.units)} per package</p>}
-          {LOOKUP_LABEL[scan.lookup] && (
-            <p className={`text-xs mt-1 ${scan.lookup === 'fda' || scan.lookup === 'local' ? 'text-green-700' : 'text-gray-600'}`}>{LOOKUP_LABEL[scan.lookup]}</p>
-          )}
-          {scan.lookup === 'error' && (
-            <p className="text-xs mt-1 text-red-700">
-              {scan.lookupError || 'FDA lookup failed'}{' '}
-              <button type="button" onClick={onRetry} className="underline">Retry</button>
-            </p>
-          )}
-          {scan.warnings?.length > 0 && <p className="text-xs text-amber-700 mt-1">⚠ {scan.warnings.join(' · ')}</p>}
-          <p className="text-xs text-gray-500 mt-1">{time} • {scan.pharmacy}</p>
-        </div>
-        <label className="sr-only" htmlFor={`qty-${scan.id}`}>Quantity</label>
-        <input
-          id={`qty-${scan.id}`}
-          type="number"
-          min="1"
-          value={scan.qty}
-          onChange={(e) => onQtyChange(e.target.value)}
-          className="w-16 px-2 py-1 text-sm border border-gray-300 rounded flex-shrink-0 text-center font-semibold text-indigo-600"
+    <ListItem
+      align="start"
+      label={
+        <TextInput
+          label="Drug name"
+          isLabelHidden
+          size="sm"
+          value={scan.drugName}
+          onChange={onNameChange}
+          placeholder="Enter drug name"
+          width="100%"
         />
-        <label className="sr-only" htmlFor={`from-${scan.id}`}>Pulled from</label>
-        <select
-          id={`from-${scan.id}`}
-          value={scan.pulledFrom}
-          onChange={(e) => onPulledFromChange(e.target.value)}
-          className="px-2 py-1 text-sm border border-gray-300 rounded flex-shrink-0"
-        >
-          <option value="SMS">SMS</option>
-          <option value="WMS">WMS</option>
-        </select>
-        <button
-          type="button"
-          onClick={onDelete}
-          className="text-red-600 hover:text-red-800 hover:bg-red-100 p-1.5 rounded transition-colors flex-shrink-0"
-          aria-label={`Delete scan ${scan.drugName || scan.ndc}`}
-        >
-          <Trash2 className="w-4 h-4" aria-hidden="true" />
-        </button>
-      </div>
-    </li>
+      }
+      description={
+        <VStack gap={0.5}>
+          <Text type="supporting" color="secondary">{ids}</Text>
+          {details && <Text type="supporting" color="secondary">{details}</Text>}
+          <HStack gap={1.5} vAlign="center">
+            {dot && <StatusDot variant={dot} label={lookupText} />}
+            <Text type="supporting" color="secondary">
+              {scan.lookup === 'error' && scan.lookupError ? scan.lookupError : lookupText}
+              {` · ${time} · ${scan.pharmacy}`}
+            </Text>
+            {scan.lookup === 'error' && <Button label="Retry" variant="ghost" size="sm" onClick={onRetry} />}
+          </HStack>
+          {scan.warnings?.length > 0 && (
+            <HStack gap={1} vAlign="center">
+              <Icon icon={TriangleAlert} size="sm" color="warning" />
+              <Text type="supporting" color="secondary">{scan.warnings.join(' · ')}</Text>
+            </HStack>
+          )}
+        </VStack>
+      }
+      endContent={
+        <HStack gap={1} vAlign="center">
+          <TextInput
+            label="Quantity for this scan"
+            isLabelHidden
+            size="sm"
+            inputMode="numeric"
+            value={String(scan.qty)}
+            onChange={onQtyChange}
+            width={56}
+          />
+          <Selector
+            label="Pulled from for this scan"
+            isLabelHidden
+            size="sm"
+            options={['SMS', 'WMS']}
+            value={scan.pulledFrom}
+            onChange={(v) => v && onPulledFromChange(v)}
+            width={84}
+          />
+          <Button
+            label={`Delete scan ${scan.drugName || scan.ndc}`}
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            icon={<Icon icon={Trash2} />}
+            onClick={onDelete}
+          />
+        </HStack>
+      }
+    />
   );
 }

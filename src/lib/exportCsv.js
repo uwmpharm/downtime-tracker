@@ -22,7 +22,9 @@ const unitsPer = (u) => (u ? `${u.count} ${u.unit}${u.measure ? ` (${u.measure})
 export function totalsByNdc(scans) {
   const totals = new Map();
   for (const scan of scans) {
-    const key = scan.ndc11 || scan.gtin || scan.barcode;
+    // Unresolved 10-digit NDCs (layout unknown) still group by their digits,
+    // so a UPC and a DataMatrix of the same drug add up together.
+    const key = scan.ndc11 || (scan.ndc && scan.ndc !== 'N/A' ? `ndc:${scan.ndc}` : '') || scan.gtin || scan.barcode;
     const t = totals.get(key) || { key, qty: 0, ndc: scan.ndc, ndc11: scan.ndc11, barcode: scan.barcode, drugName: '', units: scan.units, mixedUnits: false };
     t.qty += scan.qty;
     if (!t.drugName && scan.drugName) t.drugName = scan.drugName;

@@ -57,6 +57,12 @@ export async function mockNetwork(context, { snapshotProducts = [TRULICITY], fda
 export async function scan(page, barcode, { qty } = {}) {
   const box = page.getByLabel('Scan Barcode');
   await box.fill(barcode);
-  if (qty) await page.locator('#qty').fill(String(qty));
+  if (qty) await page.getByRole('textbox', { name: 'Quantity', exact: true }).fill(String(qty));
   await box.press('Enter');
+}
+
+/** Choose an option in an Astryx Selector (a combobox button with a popup list). */
+export async function choose(page, label, option) {
+  await page.getByRole('combobox', { name: label, exact: true }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
 }

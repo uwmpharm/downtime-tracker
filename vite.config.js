@@ -27,7 +27,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'], // woff2: the theme's fonts, for offline use
         // FDA results and the offline drug list are stored by the app itself (IndexedDB).
         navigateFallbackDenylist: [/^\/api/],
       },
