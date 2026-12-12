@@ -11,6 +11,7 @@ import { CAMPUSES } from '../lib/campuses.js';
 
 const PHARMACIES = Object.entries(CAMPUSES).map(([value, c]) => ({ value, label: c.name }));
 const campusOption = (option) => <CampusBadge name={option.value} />;
+const campusValue = (option) => <CampusBadge name={option.value} isShort />;
 const SOURCES = ['SMS', 'WMS'];
 
 /**
@@ -51,10 +52,10 @@ export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledF
         options={PHARMACIES}
         value={pharmacy}
         onChange={(v) => v && setPharmacy(v)}
-        renderValue={campusOption}
+        renderValue={campusValue}
         renderOption={campusOption}
         size="lg"
-        width={300}
+        width={180}
       />
       <StackItem size="fill">
         <TextInput

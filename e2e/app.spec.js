@@ -83,7 +83,7 @@ test('campus choice is remembered, shown by the title and saved with each scan',
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dt.scans')).scans[0]);
   expect(saved.pharmacy).toBe('Montlake'); // still recorded and exported
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText('UW Medical Center – Montlake');
+  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText('Montlake');
 });
 
 test('by medication: one row per drug, search, and jump to a drug\u2019s scans', async ({ page, context }) => {
