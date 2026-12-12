@@ -324,8 +324,9 @@ export default function App() {
         <VStack gap={4}>
           <DialogHeader title="Next steps" onOpenChange={setShowNextSteps} />
           <VStack gap={2}>
-            <Text type="body">Once the CSV file is downloaded, email a copy to Don Bomgaars.</Text>
+            <Text type="body">Email the downloaded CSV file to the operations manager.</Text>
             <Text type="body">Include your campus in the email: Harborview Medical Center, UW Medical Center – Montlake or UW Medical Center – Northwest.</Text>
+            <Text type="body">After the email is sent, clear the data from this computer (⋯ menu, Clear all).</Text>
           </VStack>
           <HStack hAlign="end">
             <Button label="Got it" variant="primary" onClick={() => setShowNextSteps(false)} />

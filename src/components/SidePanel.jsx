@@ -4,6 +4,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
+import { List, ListItem } from '@astryxdesign/core/List';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { Switch } from '@astryxdesign/core/Switch';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -32,14 +33,32 @@ function Totals({ scans, totals, level }) {
   );
 }
 
-function Instructions({ level }) {
+// Short, scannable steps for a busy downtime. Opens on its own until the
+// first scan, then stays out of the way.
+const STEPS = [
+  ['Check the pharmacy.', 'Make sure it shows your campus.'],
+  ['Set the quantity in single units', '(1 tablet, 1 vial) and pick SMS or WMS.'],
+  ['Scan each item.', 'It saves right away, even offline. Names fill in on their own.'],
+  ['Fix mistakes:', 'Undo last, or change or delete the scan in the list.'],
+  ['When done, select Export', 'and email the file to the operations manager with your campus name.'],
+  ['After the email is sent,', 'clear the data (⋯ menu, Clear all).'],
+];
+
+function Instructions({ level, hasScans }) {
   return (
-    <Collapsible defaultIsOpen={false} trigger={<Heading level={4} accessibilityLevel={level}>During PIMS downtime</Heading>}>
-      <VStack gap={1}>
-        <Text type="body">1. Scan medication barcodes with a PIMS-configured scanner.</Text>
-        <Text type="body">2. Drug names come from the offline drug list, or from the FDA when connected.</Text>
-        <Text type="body">3. Export and email the CSV to Don Bomgaars with your campus name.</Text>
-      </VStack>
+    <Collapsible defaultIsOpen={!hasScans} trigger={<Heading level={4} accessibilityLevel={level}>During PIMS downtime</Heading>}>
+      <List listStyle="decimal" density="compact">
+        {STEPS.map(([lead, rest]) => (
+          <ListItem
+            key={lead}
+            label={
+              <Text type="body">
+                <Text type="inherit" weight="semibold">{lead}</Text> {rest}
+              </Text>
+            }
+          />
+        ))}
+      </List>
     </Collapsible>
   );
 }
@@ -114,7 +133,7 @@ export default function SidePanel({ level = 2, scans, totals, settings, setSetti
     <VStack gap={4}>
       <Totals scans={scans} totals={totals} level={level} />
       <Divider />
-      <Instructions level={level} />
+      <Instructions level={level} hasScans={scans.length > 0} />
       <LookupSettings level={level} settings={settings} setSettings={setSettings} connected={connected} offlineDb={offlineDb} savedCount={savedCount} />
       <Backup level={level} hasScans={scans.length > 0} onSave={onSaveBackup} onRestore={onRestoreBackup} />
     </VStack>
