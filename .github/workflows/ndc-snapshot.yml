@@ -1,0 +1,60 @@
+# Builds the offline drug list from the FDA NDC Directory bulk download and
+# publishes it to the `ndc-data` branch, where the app downloads it from.
+name: Offline drug list
+
+on:
+  schedule:
+    - cron: '17 10 * * 1' # Mondays 10:17 UTC; the FDA updates the directory daily
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build-ndc-snapshot.mjs
+      - src/lib/snapshotFormat.js
+      - src/lib/units.js
+      - src/lib/ndc.js
+      - .github/workflows/ndc-snapshot.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ndc-snapshot
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download FDA NDC Directory
+        run: |
+          curl -fsSL https://api.fda.gov/download.json -o download.json
+          URL=$(jq -r '.results.drug.ndc.partitions[0].file' download.json)
+          echo "EXPORT_DATE=$(jq -r '.results.drug.ndc.export_date' download.json)" >> "$GITHUB_ENV"
+          curl -fsSL "$URL" -o ndc.zip
+          unzip -o ndc.zip -d fda
+          ls -la fda
+
+      - name: Build drug list
+        run: node scripts/build-ndc-snapshot.mjs fda/*.json out "$EXPORT_DATE"
+
+      - name: Publish to ndc-data branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd out
+          cat > README.md <<'MD'
+          Offline drug list for the Pharmacy Downtime Tracker, built from the FDA NDC Directory.
+          Regenerated weekly by `.github/workflows/ndc-snapshot.yml`; this branch is replaced each time.
+          MD
+          git init -q -b ndc-data
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Drug list from FDA export $EXPORT_DATE"
+          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ndc-data

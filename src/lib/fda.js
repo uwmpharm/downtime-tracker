@@ -6,6 +6,7 @@
 // If someone enters their own key in Settings, lookups go straight to openFDA.
 
 import { normalizeHyphenatedNdc, normalizeProductNdc } from './ndc.js';
+import { parsePackageUnits } from './units.js';
 
 const FDA_ENDPOINT = 'https://api.fda.gov/drug/ndc.json';
 export const RELAY_URL = import.meta.env?.VITE_FDA_RELAY_URL || 'https://fda-ndc-proxy.stantan.workers.dev';
@@ -71,7 +72,7 @@ function describeProduct(p) {
 
 /**
  * Look up a parsed barcode. Returns null when the FDA directory has no match,
- * or { ndc10, ndc11, name, generic, strength, form, labeler, packageDescription, level }
+ * or { ndc10, ndc11, name, generic, strength, form, labeler, packageDescription, units, level }
  * where level is 'package' or 'product'. Throws on network errors and timeouts.
  */
 export async function lookupFda(candidates, { apiKey = '', background = false } = {}) {
@@ -84,7 +85,10 @@ export async function lookupFda(candidates, { apiKey = '', background = false } 
     for (const pkg of p.packaging || []) {
       const n = normalizeHyphenatedNdc(pkg.package_ndc || '');
       if (n && wanted.has(n.ndc11)) {
-        return { ...describeProduct(p), ndc10: n.ndc10, ndc11: n.ndc11, packageDescription: pkg.description || '', level: 'package' };
+        return {
+          ...describeProduct(p), ndc10: n.ndc10, ndc11: n.ndc11,
+          packageDescription: pkg.description || '', units: parsePackageUnits(pkg.description), level: 'package',
+        };
       }
     }
   }
@@ -97,7 +101,7 @@ export async function lookupFda(candidates, { apiKey = '', background = false } 
   if (!p) return null;
   const n9 = normalizeProductNdc(p.product_ndc);
   const match = candidates.find((c) => c.ndc11.startsWith(n9));
-  return { ...describeProduct(p), ndc10: match?.ndc10 || '', ndc11: match?.ndc11 || '', packageDescription: '', level: 'product' };
+  return { ...describeProduct(p), ndc10: match?.ndc10 || '', ndc11: match?.ndc11 || '', packageDescription: '', units: null, level: 'product' };
 }
 
 /**

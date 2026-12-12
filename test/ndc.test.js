@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   gs1CheckDigit, parseBarcode, ndc10Candidates, normalizeHyphenatedNdc,
   resolveNdc, displayNdc,
-} from '../src/ndc.js';
+} from '../src/lib/ndc.js';
 
 const GS = '\u001d';
 const n11 = (p) => p.candidates.map((c) => c.ndc11);

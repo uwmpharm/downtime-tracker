@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { lookupFda, ndc11ToNdc10Options, searchTermsFor } from '../src/fda.js';
-import { parseBarcode } from '../src/ndc.js';
+import { lookupFda, ndc11ToNdc10Options, searchTermsFor } from '../src/lib/fda.js';
+import { parseBarcode } from '../src/lib/ndc.js';
 
 const TRULICITY = {
   product_ndc: '0002-1433', brand_name: 'Trulicity', generic_name: 'Dulaglutide',
@@ -83,7 +83,7 @@ test('background lookups use low fetch priority', async () => {
 });
 
 test('reachability: relay health by default, openFDA with own key', async () => {
-  const { checkReachable } = await import('../src/fda.js');
+  const { checkReachable } = await import('../src/lib/fda.js');
   mockFetch(() => ({ body: { ok: true } }));
   assert.equal(await checkReachable(), true);
   assert.match(calls[0].url, /workers\.dev\/health$/);

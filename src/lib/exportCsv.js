@@ -1,0 +1,68 @@
+// CSV export: totals by NDC, then every scan.
+
+import { formatNdc11 } from './ndc.js';
+import { formatUnits } from './units.js';
+
+/**
+ * Quote a cell for CSV. Cells starting with = + - @ tab or CR are prefixed
+ * with ' so a spreadsheet shows them as text instead of running a formula
+ * (a typed drug name or odd barcode could otherwise do that).
+ */
+export function csvCell(value) {
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+const row = (cells) => cells.map(csvCell).join(',');
+const ndc11Text = (n) => (n ? formatNdc11(n) : '');
+const unitsPer = (u) => (u ? `${u.count} ${u.unit}${u.measure ? ` (${u.measure})` : ''}` : '');
+
+/** Group scans by NDC (serialized 2D barcodes differ per unit, so not by barcode). */
+export function totalsByNdc(scans) {
+  const totals = new Map();
+  for (const scan of scans) {
+    const key = scan.ndc11 || scan.gtin || scan.barcode;
+    const t = totals.get(key) || { key, qty: 0, ndc: scan.ndc, ndc11: scan.ndc11, barcode: scan.barcode, drugName: '', units: scan.units, mixedUnits: false };
+    t.qty += scan.qty;
+    if (!t.drugName && scan.drugName) t.drugName = scan.drugName;
+    if (!t.units && scan.units) t.units = scan.units;
+    else if (scan.units && t.units && (scan.units.count !== t.units.count || scan.units.unit !== t.units.unit)) t.mixedUnits = true;
+    totals.set(key, t);
+  }
+  return [...totals.values()];
+}
+
+/** "12 syringes (0.5 mL each)" for a total, or '' if units are unknown or mixed. */
+export function totalUnitsText(t) {
+  return t.units && !t.mixedUnits ? formatUnits(t.units, t.qty) : '';
+}
+
+export function buildCsv(scans) {
+  const lines = [row(['NDC', 'NDC 11-digit', 'Drug Name', 'Packages', 'Units per Package', 'Total Units'])];
+  for (const t of totalsByNdc(scans)) {
+    lines.push(row([t.ndc11 ? t.ndc : t.barcode, ndc11Text(t.ndc11), t.drugName, t.qty, t.mixedUnits ? 'mixed' : unitsPer(t.units), totalUnitsText(t)]));
+  }
+  lines.push('', '', 'Detailed Scan History');
+  lines.push(row([
+    'Timestamp', 'Pharmacy', 'Barcode', 'NDC', 'Drug Name', 'Quantity', 'Pulled From', 'NDC 11-digit', 'GTIN', 'Lot',
+    'Expiration', 'Serial', 'Generic Name', 'Strength', 'Dosage Form', 'Labeler', 'Units per Package', 'Total Units', 'Name Source',
+  ]));
+  for (const s of [...scans].reverse()) {
+    const info = s.info || {};
+    lines.push(row([
+      s.timestamp, s.pharmacy, s.barcode.replace(/\u001d/g, ' '), s.ndc, s.drugName, s.qty, s.pulledFrom, ndc11Text(s.ndc11),
+      s.gtin, s.lot, s.expiry, s.serial, info.generic, info.strength, info.form, info.labeler,
+      unitsPer(s.units), s.units ? formatUnits(s.units, s.qty) : '', s.nameEdited ? 'typed' : s.lookup,
+    ]));
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** Trigger a file download in the browser. */
+export function downloadFile(filename, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  a.click();
+  URL.revokeObjectURL(url);
+}

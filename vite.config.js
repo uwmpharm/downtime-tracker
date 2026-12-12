@@ -8,8 +8,9 @@ export default defineConfig({
   plugins: [
     react(),
     // Service worker precaches the whole app so it opens and works with no network.
+    // 'prompt': a new version waits for the person to click "Update now".
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
         name: 'Pharmacy Downtime Tracker',
@@ -27,7 +28,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
-        // FDA API responses are cached by the app itself, not the service worker.
+        // FDA results and the offline drug list are stored by the app itself (IndexedDB).
         navigateFallbackDenylist: [/^\/api/],
       },
     }),
