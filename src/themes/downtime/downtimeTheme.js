@@ -4,7 +4,7 @@
 // - Body text dark gray #333D47; muted sections light gray #F5F5F5.
 // - Warnings use UW Medicine Gold #FFC700 (red stays reserved for alerts).
 // - Campus colors use brand families and their tints: blue (Harborview),
-//   magenta, the brand's secondary purple (Montlake), teal (Northwest).
+//   UW Purple tints (Montlake), teal (Northwest).
 // - Encode Sans for headings, Open Sans for body (loaded in src/main.jsx).
 // Every text/background pairing below meets WCAG AA (4.5:1).
 // Rebuild after editing: npx astryx theme build src/themes/downtime/downtimeTheme.js
@@ -43,11 +43,12 @@ export const downtimeTheme = defineTheme({
     '--color-text-blue': ['#21509C', '#D5E1F5'],
     '--color-icon-blue': ['#2C6ACE', '#ABC3EB'],
 
-    // Montlake: magenta #76236C (secondary purple); on its 20% tint 6.5:1.
-    '--color-background-purple': ['#E3D1DF', '#3D1838'],
-    '--color-border-purple': ['#C9A5C2', '#AE7AA4'],
-    '--color-text-purple': ['#76236C', '#E3D1DF'],
-    '--color-icon-purple': ['#76236C', '#C9A5C2'],
+    // Montlake: UW Medicine Purple family, matching the accent and title.
+    // #32006E text on its 20% tint #D6CCE2 is 10:1; #5D348B icons 5.8:1.
+    '--color-background-purple': ['#D6CCE2', '#2A1548'],
+    '--color-border-purple': ['#AD99C5', '#8B6FB0'],
+    '--color-text-purple': ['#32006E', '#D6CCE2'],
+    '--color-icon-purple': ['#5D348B', '#AD99C5'],
 
     // Northwest: teal #008995. Its text uses brand dark gray, since teal on
     // its own tint is too light for small text (#333D47 on #CCE7EA is 8.5:1).

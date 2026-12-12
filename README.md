@@ -79,7 +79,7 @@ Every push to `main` builds and publishes it (`.github/workflows/pages.yml`). Op
 The UI uses [Astryx](https://astryx.atmeta.com) (Meta's open-source React design system) with a theme that applies the [UW Medicine brand](https://brand.uwmedicine.org) on top of Astryx Neutral (`src/themes/downtime/`):
 
 - **Color:** UW Medicine Purple #32006E for primary buttons, focus rings and selection, with the title in the uwmedicine.org H1 purple #5D348B. Body text is dark gray #333D47. The "not exported" warning uses UW Medicine Gold; red stays reserved for alerts.
-- **Campus colors** (pharmacy tag, scan panel tint, each scan) use brand color families: blue for Harborview Medical Center, magenta (the brand's secondary purple) for UW Medical Center – Montlake, and teal for UW Medical Center – Northwest. Teal stands in for green, which isn't in the brand palette (`src/lib/campuses.js`).
+- **Campus colors** (pharmacy tag, scan panel tint, each scan) use brand color families: blue for Harborview Medical Center, UW Medicine Purple (#32006E, on a light purple tint) for UW Medical Center – Montlake, and teal for UW Medical Center – Northwest. Teal stands in for green, which isn't in the brand palette (`src/lib/campuses.js`).
 - **Type:** Encode Sans for headings, Open Sans for body, self-hosted from Fontsource (the Google Fonts builds; the official files are on the UW brand site) so they work offline.
 - **Copy:** sentence-case buttons and labels, full campus names with spaced en dashes, no HMC/ML/NW abbreviations.
 - Every text and background pairing meets WCAG AA; the ratios are noted in the theme file.
