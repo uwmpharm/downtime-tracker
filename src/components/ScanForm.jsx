@@ -4,8 +4,13 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Button } from '@astryxdesign/core/Button';
+import { Icon } from '@astryxdesign/core/Icon';
+import { ScanBarcode } from 'lucide-react';
+import CampusBadge from './CampusBadge.jsx';
+import { CAMPUSES } from '../lib/campuses.js';
 
-const PHARMACIES = ['Harborview', 'Montlake', 'Northwest'];
+const PHARMACIES = Object.keys(CAMPUSES);
+const campusOption = (option) => <CampusBadge name={option.value} />;
 const SOURCES = ['SMS', 'WMS'];
 
 /**
@@ -41,7 +46,16 @@ export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledF
 
   return (
     <HStack ref={rowRef} gap={3} vAlign="end" wrap="wrap">
-      <Selector label="Pharmacy" options={PHARMACIES} value={pharmacy} onChange={(v) => v && setPharmacy(v)} width={160} />
+      <Selector
+        label="Pharmacy"
+        options={PHARMACIES}
+        value={pharmacy}
+        onChange={(v) => v && setPharmacy(v)}
+        renderValue={campusOption}
+        renderOption={campusOption}
+        size="lg"
+        width={168}
+      />
       <StackItem size="fill">
         <TextInput
           label="Scan Barcode"
@@ -50,6 +64,8 @@ export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledF
           onChange={setBarcode}
           onKeyDown={onBarcodeKey}
           placeholder="Scan or enter barcode"
+          startIcon={<Icon icon={ScanBarcode} color="accent" />}
+          size="lg"
           autoComplete="off"
           hasSpellCheck={false}
           width="100%"
@@ -63,10 +79,11 @@ export default function ScanForm({ pharmacy, setPharmacy, pulledFrom, setPulledF
         onEnter={record}
         inputMode="numeric"
         autoComplete="off"
+        size="lg"
         width={96}
       />
-      <Selector label="Pulled From" options={SOURCES} value={pulledFrom} onChange={(v) => v && setPulledFrom(v)} width={112} />
-      <Button label="Record" variant="primary" onClick={record} />
+      <Selector label="Pulled From" options={SOURCES} value={pulledFrom} onChange={(v) => v && setPulledFrom(v)} size="lg" width={112} />
+      <Button label="Record" variant="primary" size="lg" onClick={record} />
     </HStack>
   );
 }

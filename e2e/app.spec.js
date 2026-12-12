@@ -71,6 +71,17 @@ test('scanning: Pulled From is kept, Tab records only with text', async ({ page,
   await expect(history(page).getByRole('listitem')).toHaveCount(1);
 });
 
+test('campus choice is remembered and tagged on the page and each scan', async ({ page, context }) => {
+  await mockNetwork(context);
+  await page.goto('/');
+  await choose(page, 'Pharmacy', 'Montlake');
+  await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Tracker' }).locator('xpath=..').getByText('Montlake')).toBeVisible();
+  await scan(page, UPC_TRULICITY);
+  await expect(history(page).getByRole('listitem').first()).toContainText('Montlake');
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText('Montlake');
+});
+
 test('delete asks first, starts on Cancel and closes with Esc', async ({ page, context }) => {
   await mockNetwork(context);
   await page.goto('/');

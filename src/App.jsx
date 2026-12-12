@@ -4,6 +4,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import { HStack } from '@astryxdesign/core/HStack';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Section } from '@astryxdesign/core/Section';
+import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
@@ -29,6 +30,8 @@ import ScanForm from './components/ScanForm.jsx';
 import ScanItem from './components/ScanItem.jsx';
 import SidePanel, { formatDate } from './components/SidePanel.jsx';
 import UpdateBanner from './components/UpdateBanner.jsx';
+import CampusBadge from './components/CampusBadge.jsx';
+import { campusColor } from './lib/campuses.js';
 
 const today = () => new Date().toISOString().split('T')[0];
 
@@ -185,7 +188,10 @@ export default function App() {
       <HStack gap={4} vAlign="center" wrap="wrap">
         <StackItem size="fill">
           <VStack gap={1}>
-            <Heading level={1}>Pharmacy Downtime Tracker</Heading>
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Heading level={1}>Pharmacy Downtime Tracker</Heading>
+              <CampusBadge name={pharmacy} />
+            </HStack>
             <HStack gap={1.5} vAlign="center">
               <StatusDot variant={dot} label={statusText} />
               <Text type="supporting" color="secondary">
@@ -221,7 +227,8 @@ export default function App() {
           />
         )}
 
-        <Section>
+        {/* Tinted in the campus color, so the scan area is where the eye lands. */}
+        <Card variant={campusColor(pharmacy)}>
           <VStack gap={3}>
             <Heading level={2}>Record a scan</Heading>
             <ScanForm pharmacy={pharmacy} setPharmacy={setPharmacy} pulledFrom={pulledFrom} setPulledFrom={setPulledFrom} onScan={handleScan} />
@@ -240,7 +247,7 @@ export default function App() {
               </VStack>
             )}
           </VStack>
-        </Section>
+        </Card>
 
         <Section>
           <VStack gap={2}>

@@ -10,6 +10,7 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Trash2, TriangleAlert } from 'lucide-react';
 import { formatUnits } from '../lib/units.js';
+import CampusBadge from './CampusBadge.jsx';
 
 const LOOKUP = {
   looking: ['neutral', 'Looking up…'],
@@ -51,8 +52,9 @@ export default function ScanItem({ scan, onNameChange, onQtyChange, onPulledFrom
             {dot && <StatusDot variant={dot} label={lookupText} />}
             <Text type="supporting" color="secondary">
               {scan.lookup === 'error' && scan.lookupError ? scan.lookupError : lookupText}
-              {` · ${time} · ${scan.pharmacy}`}
+              {` · ${time}`}
             </Text>
+            <CampusBadge name={scan.pharmacy} />
             {scan.lookup === 'error' && <Button label="Retry" variant="ghost" size="sm" onClick={onRetry} />}
           </HStack>
           {scan.warnings?.length > 0 && (
