@@ -34,7 +34,9 @@ test('ambiguous UPC searches all three layouts in one request', async () => {
   assert.equal(searchTermsFor(p.candidates).length, 3);
   const hit = await lookupFda(p.candidates);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /packaging\.package_ndc:%220002-1433-80%22\+packaging\.package_ndc:/);
+  // Default goes through the relay, with + sent as %2B and no key in the URL.
+  assert.match(calls[0].url, /^https:\/\/fda-ndc-proxy\.stantan\.workers\.dev\/ndc\?search=packaging\.package_ndc:%220002-1433-80%22%2Bpackaging\.package_ndc:/);
+  assert.doesNotMatch(calls[0].url, /api_key/);
   assert.equal(hit.level, 'package');
   assert.equal(hit.name, 'Trulicity');
   assert.equal(hit.ndc10, '0002-1433-80');
@@ -44,10 +46,15 @@ test('ambiguous UPC searches all three layouts in one request', async () => {
   assert.ok(calls[0].opts.signal, 'request has a timeout signal');
 });
 
-test('API key goes first in the query string', async () => {
+test('own API key goes straight to openFDA with a literal +', async () => {
   mockFetch(() => ({ body: { results: [TRULICITY] } }));
   await lookupFda(parseBarcode('300021433802').candidates, { apiKey: 'abc123' });
-  assert.match(calls[0].url, /ndc\.json\?api_key=abc123&search=/);
+  assert.match(calls[0].url, /^https:\/\/api\.fda\.gov\/drug\/ndc\.json\?api_key=abc123&search=packaging\.package_ndc:%22[0-9-]+%22\+/);
+});
+
+test('relay key problem gives a clear error', async () => {
+  mockFetch(() => ({ status: 502 }));
+  await assert.rejects(lookupFda(parseBarcode('300021433802').candidates), /relay/);
 });
 
 test('package missing falls back to the product', async () => {
@@ -66,7 +73,7 @@ test('no match anywhere returns null', async () => {
 
 test('rate limit gives a helpful error', async () => {
   mockFetch(() => ({ status: 429 }));
-  await assert.rejects(lookupFda(parseBarcode('300021433802').candidates), /API key/);
+  await assert.rejects(lookupFda(parseBarcode('300021433802').candidates), /limit reached/);
 });
 
 test('background lookups use low fetch priority', async () => {

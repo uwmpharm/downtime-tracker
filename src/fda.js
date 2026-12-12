@@ -1,13 +1,16 @@
 // Look up NDCs in the FDA NDC Directory through the openFDA API.
 // https://open.fda.gov/apis/drug/ndc/
 //
-// No key: 240 requests/minute and 1,000/day per IP address. A hospital network
-// often shares one public IP, so a free API key (120,000/day) is recommended.
+// By default, lookups go through our Cloudflare Worker relay (worker/), which
+// holds the openFDA API key as a secret so it never reaches the browser.
+// If someone enters their own key in Settings, lookups go straight to openFDA.
 
 import { normalizeHyphenatedNdc, normalizeProductNdc } from './ndc.js';
 
-const ENDPOINT = 'https://api.fda.gov/drug/ndc.json';
+const FDA_ENDPOINT = 'https://api.fda.gov/drug/ndc.json';
+export const RELAY_URL = import.meta.env?.VITE_FDA_RELAY_URL || 'https://fda-ndc-proxy.stantan.workers.dev';
 const TIMEOUT_MS = 8000;
+
 
 /** Possible FDA-style hyphenated 10-digit NDCs for an 11-digit NDC. */
 export function ndc11ToNdc10Options(ndc11) {
@@ -30,10 +33,13 @@ export function searchTermsFor(candidates) {
 }
 
 function buildUrl(field, terms, apiKey) {
-  const search = terms.map((t) => `${field}:"${t}"`).join('+');
-  const key = apiKey ? `api_key=${encodeURIComponent(apiKey)}&` : '';
-  // openFDA uses a literal + for OR, so only the quoted values are encoded.
-  return `${ENDPOINT}?${key}search=${search.replace(/"/g, '%22')}&limit=10`;
+  const search = terms.map((t) => `${field}:"${t}"`).join('+').replace(/"/g, '%22');
+  if (apiKey) {
+    // Direct to openFDA, which wants a literal + for OR.
+    return `${FDA_ENDPOINT}?api_key=${encodeURIComponent(apiKey)}&search=${search}&limit=10`;
+  }
+  // The relay parses its query normally, so + must be sent as %2B.
+  return `${RELAY_URL}/ndc?search=${search.replace(/\+/g, '%2B')}&limit=10`;
 }
 
 async function query(url, { background }) {
@@ -42,7 +48,9 @@ async function query(url, { background }) {
     priority: background ? 'low' : 'auto',
   });
   if (res.status === 404) return []; // openFDA answers "no matches" with 404
-  if (res.status === 429) throw new Error('FDA lookup limit reached; add an API key in settings');
+  if (res.status === 429) throw new Error('FDA lookup limit reached; try again in a minute');
+  if (res.status === 403) throw new Error('FDA rejected the API key in Settings');
+  if (res.status === 502) throw new Error('FDA lookup service needs attention (relay key problem)');
   if (!res.ok) throw new Error(`FDA lookup failed (HTTP ${res.status})`);
   const data = await res.json();
   return data.results || [];

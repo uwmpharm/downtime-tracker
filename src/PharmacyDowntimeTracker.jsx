@@ -550,7 +550,7 @@ export default function PharmacyDowntimeTracker() {
               <summary className="cursor-pointer">Settings</summary>
               <div className="mt-2 space-y-2">
                 <label className="block">
-                  <span className="block mb-1">openFDA API key (optional; raises the daily limit from 1,000 to 120,000 lookups)</span>
+                  <span className="block mb-1">Your own openFDA API key (optional; leave blank to use the shared lookup service)</span>
                   <input
                     type="password"
                     autoComplete="off"

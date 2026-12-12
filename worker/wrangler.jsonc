@@ -1,0 +1,20 @@
+{
+  // Relay for openFDA NDC lookups. Deploy with: npx wrangler deploy
+  // Set the key once with: npx wrangler secret put FDA_API_KEY
+  "name": "fda-ndc-proxy",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {
+    // Comma-separated sites allowed to use the relay.
+    "ALLOWED_ORIGINS": "https://uwmpharm.github.io,http://localhost:5173,http://localhost:4173"
+  },
+  "ratelimits": [
+    {
+      "name": "LIMITER",
+      "namespace_id": "4801",
+      // 120 lookups per minute per IP, per Cloudflare location
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ]
+}

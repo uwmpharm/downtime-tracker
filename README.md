@@ -20,7 +20,17 @@ Originally built as a Claude artifact ([source](https://claude.ai/public/artifac
 
 **Connected mode** is on when "Look up drugs online (FDA)" is checked and the device is online. Any scan that isn't in the local database is looked up in the [FDA NDC Directory](https://open.fda.gov/apis/drug/ndc/) for its name, generic name, strength, dosage form, labeler and package description. Results are saved, so the same NDC resolves offline afterwards. Scans made while offline are looked up automatically when the connection returns.
 
-Only NDC numbers are sent to the FDA. Without an API key, openFDA allows 1,000 lookups per day per IP address, and a hospital network may share one address. A free [openFDA API key](https://open.fda.gov/apis/authentication/) raises that to 120,000 per day; enter it under Settings.
+Only NDC numbers are sent. Lookups go through a small Cloudflare Worker relay (`worker/`) that holds the openFDA API key as a secret, so the key is never in this repo or the page. The relay only forwards NDC searches, only answers requests from the sites in its `ALLOWED_ORIGINS` list, limits each client to 120 lookups a minute, and caches results for a day. If you host the app somewhere new, add that site's address to `ALLOWED_ORIGINS` or lookups will stay pending.
+
+Someone can also enter their own [openFDA API key](https://open.fda.gov/apis/authentication/) under Settings; lookups on that device then go straight to openFDA.
+
+### Relay setup
+
+```bash
+cd worker
+npx wrangler deploy
+npx wrangler secret put FDA_API_KEY   # paste the openFDA key when asked
+```
 
 Data is kept until you click **Clear All**, so clear it after exporting.
 
