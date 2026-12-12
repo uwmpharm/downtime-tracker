@@ -77,7 +77,7 @@ test('campus choice is remembered, shown by the title and saved with each scan',
   await mockNetwork(context);
   await page.goto('/');
   await choose(page, 'Pharmacy', 'UW Medical Center – Montlake');
-  await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Tracker' }).locator('xpath=..').getByText('UW Medical Center – Montlake')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Dispense Tracker' }).locator('xpath=..').getByText('UW Medical Center – Montlake')).toBeVisible();
   await scan(page, UPC_TRULICITY);
   await expect(history(page).getByRole('listitem').first()).not.toContainText('Montlake'); // not repeated on each scan
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dt.scans')).scans[0]);
@@ -193,7 +193,7 @@ test.describe('offline app', () => {
     await scan(page, UPC_TRULICITY);
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Tracker' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pharmacy Downtime Dispense Tracker' })).toBeVisible();
     await expect(history(page).getByRole('listitem')).toHaveCount(1);
   });
 

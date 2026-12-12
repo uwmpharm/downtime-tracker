@@ -1,4 +1,4 @@
-# Pharmacy Downtime Tracker
+# Pharmacy Downtime Dispense Tracker
 
 Track medication inventory during pharmacy system (PIMS) downtime. Scan barcodes, set quantities and source (SMS/WMS), and export the results to CSV.
 

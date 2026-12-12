@@ -206,7 +206,7 @@ export default function App() {
         <StackItem size="fill">
           <VStack gap={1}>
             <HStack gap={2} vAlign="center" wrap="wrap">
-              <Heading level={1} color="accent">Pharmacy Downtime Tracker</Heading>
+              <Heading level={1} color="accent">Pharmacy Downtime Dispense Tracker</Heading>
               <CampusBadge name={pharmacy} />
             </HStack>
             <HStack gap={1.5} vAlign="center">

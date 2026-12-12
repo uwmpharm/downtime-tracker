@@ -13,7 +13,7 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
-        name: 'Pharmacy Downtime Tracker',
+        name: 'Pharmacy Downtime Dispense Tracker',
         short_name: 'Downtime',
         description: 'Track medication inventory during pharmacy system downtime.',
         theme_color: '#32006E',
