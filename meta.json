@@ -1,0 +1,13 @@
+{
+  "v": 2,
+  "generated": "2026-12-15T07:38:51.098Z",
+  "exportDate": "2026-12-15",
+  "products": 116202,
+  "packages": 218306,
+  "excluded": {
+    "sample": 1829,
+    "unfinished": 37218
+  },
+  "bytes": 5853285,
+  "sha256": "fa151a49ca5f9a2bc7dbd85a9258fc7dc4f5fa4e2da454f0ffac96033d1bfe55"
+}
